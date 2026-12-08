@@ -2,126 +2,46 @@
 
 **Adaptive Networked Task Orchestration System**
 
-[Русская версия](./README.ru.md)
+[Русская версия](README.ru.md)
 
-ANTOS is an experimental, bio-inspired system for adaptively orchestrating language models, agents, and software tools. It is being developed to extend the computing and tooling capabilities of Codex.
+ANTOS is an experimental, bio-inspired orchestration system for models, agents and software tools. Its registered-task controller runs a dependency graph, selects eligible executors under resource and permission constraints, and uses verified outcomes to inform subsequent routing. The Codex skill adds the operating policies to interactive sessions. [Architecture and algorithms](docs/architecture/overview.md)
 
-The project distributes work among executors based on subtask complexity, model specialization, available resources, and the results of previous iterations.
-
-**Current version 6.3.2**
-
-[Portable Windows package](./ANTOS-v6.3.2-portable.zip?raw=1) | [SHA-256](./ANTOS-v6.3.2-portable.zip.sha256)
-
-## How it works
-
-ANTOS assembles a team of executors dynamically and adjusts its strategy as a task progresses. A single task can use different models and levels of reasoning effort as needed.
-
-The router weighs seven factors.
-
-- Subtask type and complexity
-- Dependencies between components
-- Available compute resources
-- Current quota limits
-- Executor specialization
-- Results of previous iterations
-- The cost of coordination and verification
-
-Software tools handle simple deterministic operations without language model calls. Tasks that require reasoning can be routed to Codex models, external providers, or local LLMs.
-
-### Model orchestration
-
-| Executor | Typical use |
-| --- | --- |
-| Deterministic tools | Search, indexing, calculations, graphs, and testing |
-| Luna | Support work, context processing, and simple subtasks |
-| Sol | Core development, analysis, and integration |
-| Astra | Complex architecture, algorithm design, and research |
-| External LLM | Independent and specialized subtasks |
-| Local LLM | Local execution without consuming Codex quota |
-
-These roles are flexible. As work progresses, the orchestrator can adjust the executor, reasoning effort, number of agents, and level of decomposition.
-
-Model availability and delegation options depend on the runtime environment.
+**6.3.2** · [Release](https://github.com/engbruns/ANTOS/releases/tag/v6.3.2) · [Windows portable ZIP](https://github.com/engbruns/ANTOS/releases/download/v6.3.2/ANTOS-v6.3.2-portable.zip) · [SHA-256](https://github.com/engbruns/ANTOS/releases/download/v6.3.2/ANTOS-v6.3.2-portable.zip.sha256)
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-    USER[User Task] --> SCOUT[Scout]
-    SCOUT --> PLAN[Adaptive Task Division]
-
-    PLAN --> ROUTER[Resource-aware Router]
-
-    ROUTER --> DET[Deterministic Tools]
-    ROUTER --> INT[Codex Models]
-    ROUTER --> EXT[External LLM]
-    ROUTER --> LOC[Local LLM]
-
-    INT --> LUNA[Luna]
-    INT --> SOL[Sol]
-    INT --> ASTRA[Astra]
-
-    DET --> VERIFY[Verification]
-    LUNA --> VERIFY
-    SOL --> VERIFY
-    ASTRA --> VERIFY
-    EXT --> VERIFY
-    LOC --> VERIFY
-
-    VERIFY --> GATE[Completion Gate]
-    VERIFY --> MEMORY[Adaptive Memory]
-    MEMORY --> ROUTER
-
-    GATE -->|FAIL| PLAN
-    GATE -->|PASS| DONE[Completed]
-
-    RESOURCE[Resource Monitor] -.-> ROUTER
-    CONTEXT[Shared Context] -.-> PLAN
-    SUPERVISOR[Supervisor] -.-> PLAN
+    SPEC["Task graph with routes and permissions"] --> SCOUT["Scout: dependency and write-scope checks"]
+    GRAPH["Graphify: tracked-code AST, optional"] -.-> SCOUT
+    SCOUT --> QUEUE["Ready tasks and concurrency policy"]
+    QUEUE --> ROUTER["Permitted routes, quota reserve and history"]
+    QUOTA["Five-hour and weekly quota"] -.-> ROUTER
+    ROUTER --> TOOL["Deterministic tools"]
+    ROUTER --> NATIVE["Codex: Luna, Sol, Astra"]
+    ROUTER --> MODEL["Local or approved external models"]
+    TOOL --> VERIFY["Verify result"]
+    NATIVE --> VERIFY
+    MODEL --> VERIFY
+    VERIFY -->|"Success or failure"| STORE["SQLite state, results and route observations"]
+    STORE -->|"Verified dependencies"| QUEUE
+    STORE -.->|"Historical observations"| ROUTER
+    STORE -->|"NIGHTMARE graph complete"| REVIEW["Independent evidence review"]
 ```
 
-| Component | Purpose |
+- **Routes.** Deterministic tools handle checks, hashing and other supported operations. A job may offer Luna for inexpensive work, Sol for implementation and integration, and Astra for narrowly scoped advice. `submit-text` generates Sol or a deterministic route by default. Explicit graphs can offer local runtimes or external executors with consent.
+- **Resources.** Admission checks availability, permissions, deadlines, the five-hour and weekly quota windows, and upper-bound estimates. Past verified outcomes and observed cost help rank permitted routes. Model IDs and the selected effort depend on the configured routes and available Codex models.
+- **Task division.** A job supplies its dependency graph. Automatic division is currently implemented for a bounded deterministic sum. Functional group labels influence scheduling and history. Dynamic recruitment changes the concurrency target using task signals, dependencies and conflicting write scopes.
+- **Coordination and memory.** SQLite stores checkpoints and verified dependencies, the stigmergic coordination mechanism for registered work. Route feedback is reinforced and decays with age. The legacy engine has a separate SQLite context-retrieval path. Direct Codex chat activity follows the skill policy and has its own execution path. [Mechanisms and audit](docs/reports/implementation-audit.md)
+
+## Operating modes
+
+| Mode | Intended use |
 | --- | --- |
-| Scout | Assesses the task and estimates the scope of changes |
-| Task Division | Breaks down work adaptively and builds the task graph |
-| Recruitment | Brings in additional executors as needed |
-| Resource Router | Chooses models, tools, and execution strategies |
-| Pheromone Memory | Collects statistics and adjusts routing priorities |
-| Shared Context | Coordinates work through shared artifacts and contracts |
-| State Switching | Switches execution states and strategies |
-| Quota Monitor | Tracks available resources |
-| Quota Estimator | Estimates compute requirements |
-| Checkpoint Manager | Saves and restores task state |
-| Supervisor | Manages resumption for registered tasks |
-| Completion Gate | Checks evidence that the work is complete and controls when a task can close |
-
-## Bio-inspired mechanisms
-
-The architecture draws on the organization of natural multi-agent systems, especially ant colonies.
-
-| Biological mechanism | Computational counterpart |
-| --- | --- |
-| Division of labor | Executor specialization |
-| Functional groups | Temporary teams of agents |
-| Dynamic recruitment | Adjusting the number of active executors |
-| Stigmergy | Coordination through shared artifacts |
-| Collective memory | Retaining information about completed tasks |
-| Pheromone reinforcement | Adjusting strategy priorities based on past performance |
-| Pheromone evaporation | Reducing the influence of older statistics |
-| Threshold responses | Escalating when predefined conditions are met |
-| Exploration and exploitation | Exploring new strategies and reusing proven ones |
-| State switching | Changing how the group executes work |
-
-Implementing these mechanisms and evaluating their effectiveness remain part of ongoing development and experimental research.
-
-## Modes
-
-| Mode | Resource policy |
-| --- | --- |
-| `LOW` | Minimizes resource use by prioritizing deterministic tools and economical models. Astra is disabled. |
-| `MEDIUM` | Supports day-to-day development with limited escalation, delegation, and adaptive reasoning effort. |
-| `HIGH` | Allows a wider choice of models and strategies within the allocated budget. |
-| `NIGHTMARE` | Supports work across multiple quota windows without additional ANTOS limits on model selection or reasoning effort. Completeness checks and independent acceptance are required. |
+| `LOW` | Default. Deterministic operations first, Sol Medium for core work, Luna where useful. Astra disabled. |
+| `MEDIUM` | Standard development and bounded escalation. The policy permits one limited Astra Low consultation. |
+| `HIGH` | Work with valuable independent stages and broader routing within approved limits. |
+| `NIGHTMARE` | Registered long-running work, quota-aware resumption, checkpoint verification and independent acceptance. |
 
 ```text
 $antos low
@@ -130,157 +50,52 @@ $antos high
 $antos nightmare
 ```
 
-All modes prioritize efficient use of compute resources.
+The chat commands set operating policy. Model and quota access depend on Codex. The [execution policies](docs/architecture/overview.md#routing-and-budgets) describe the controller thresholds and escalation logic.
 
-### NIGHTMARE
-
-NIGHTMARE is for long-running tasks that may span more than one Codex quota window.
+## NIGHTMARE and Completion Gate
 
 ```mermaid
 flowchart TD
-    A[Start / Resume] --> B[Check Quota]
-    B --> C[Schedule Next Wake-up]
-    C --> D{Task Completed?}
-
-    D -->|No| E[Execute Remaining Tasks]
-    E --> F{Resources Available?}
-
-    F -->|No| G[Save Checkpoint]
-    G --> H[Wait for Quota Reset]
-    H --> B
-
-    F -->|Yes| I[Unlazy + Verification]
-    I --> J{Completion Gate}
-
-    J -->|FAIL| E
-    J -->|PASS| K[Cancel Schedule]
-
-    D -->|Yes| K
-    K --> L[Completed]
+    REGISTER["Register scope, evidence criteria and auditor key"] --> QUOTA["Read fresh quota and arm the wake-up"]
+    QUOTA --> UNLAZY["Activate pinned Unlazy and lint the tree"]
+    UNLAZY --> RUN["Execute and checkpoint verified stages"]
+    RUN -->|"Quota unavailable"| WAIT["Wait for reset and grace period"]
+    WAIT -->|"Desktop heartbeat or CLI supervisor"| QUOTA
+    RUN -->|"Graph complete"| SIGN["Independent auditor signs current evidence"]
+    SIGN --> GATE["Completion Gate verifies signature, evidence and tree"]
+    GATE -->|"Pass"| DONE["Close job and controller alarm"]
+    GATE -->|"Unmet criterion"| REPAIR["Record failure and repair"]
+    REPAIR --> RUN
 ```
 
-- Schedule the next wake-up before starting work.
-- Wake up 5–10 minutes after the quota resets.
-- Restore the task context and state.
-- Apply Unlazy.
-- Obtain an independent audit.
-- Check interfaces and visualizations where relevant.
-- Close the task through Completion Gate.
-
-Automatic resumption depends on the mechanisms available in Codex Desktop or the local controller. Platform and provider limits still apply.
+The Windows CLI can resume an explicitly approved saved job. Codex Desktop requires an app-scheduled message in the same chat, with a fresh quota check on return and one executor. The controller closes its alarm on acceptance. The Desktop schedule is removed separately. Unlazy checks the registered acceptance tree. Completion Gate verifies current evidence, the pinned auditor's signature and the result of running the tree checker again. [Lifecycle and trust boundary](docs/architecture/overview.md#nightmare-and-completion-gate)
 
 ## Integrations
 
-ANTOS incorporates adaptations of third-party open-source projects, skills, and tools. It activates integrations as needed for the task.
-
-### Context and knowledge
-
-| Project | Purpose |
+| Component | Role in 6.3.2 |
 | --- | --- |
-| [Graphify](https://github.com/Graphify-Labs/graphify) | Builds project graphs, analyzes dependencies, and identifies the scope of changes |
-| [Context7](https://github.com/upstash/context7) | Retrieves documentation for software libraries |
-| [Scrapling](https://github.com/D4Vinci/Scrapling) | Retrieves and structures web data |
+| Graphify | Local code-only AST and affected test selection when enabled. |
+| Unlazy | Pinned upstream parser, linter and checker for acceptance trees. |
+| Context7 and Scrapling | Version-aware documentation retrieval and approved public web extraction. |
+| Magpie and Orca | Explicit model gateway route and inspection of isolated local worktrees. |
+| llama.cpp, Ollama and LM Studio | Optional local model execution. |
+| NVIDIA and OpenRouter | External catalog and approved model requests. |
 
-### Execution and model routing
+See the [integration matrix](docs/integrations/README.md) for upstream versions, dependencies, limitations and trial coverage. [Third-party notices](THIRD_PARTY_NOTICES.md) record redistributed code and licensing.
 
-| Project | Purpose |
-| --- | --- |
-| [Magpie](https://github.com/yetone/magpie) | Connects model providers |
-| [Orca](https://github.com/stablyai/orca) | Manages isolated execution environments |
-| [llama.cpp](https://github.com/ggml-org/llama.cpp) | Runs language models locally |
-| NVIDIA API | Provides a pool of external executors |
-| OpenRouter | Connects additional providers and models |
+## Installation and development
 
-### Verification
-
-| Project | Purpose |
-| --- | --- |
-| [Unlazy](https://github.com/Leonxlnx/unlazy) | Breaks down work, checks completeness, and prevents premature completion |
-| Completion Gate | Supports independent acceptance and verifies evidence of completion |
-
-Integration depth varies by component. The feature matrix, test results, and limitations are documented in `FUNCTIONAL_INTEGRATION_RU.md`.
-
-## Installation
-
-### Requirements
-
-- Windows
-- Codex
-- Python 3.11+
-- Git for repositories and isolated worktrees
-- Node.js 16+ and OpenSSH for NIGHTMARE components
-
-Install additional dependencies for the integrations you intend to use.
-
-### Install
-
-Download and extract the portable archive.
+The portable installer targets Windows with Python 3.11+. Git is needed for graph and worktree features. NIGHTMARE acceptance uses Node.js and OpenSSH. A signed-in compatible Codex host is required for native model stages.
 
 ```powershell
 .\Install.cmd --dry-run
 .\Install.cmd
 ```
 
-### Usage
+From a clone, use `python -B -m unittest discover -s tools -p 'test_*.py'` and `python -B scripts/build_portable.py` in the documented build environment. [Install, update, rollback and reproducible build](docs/installation/README.md) · [Contributing](CONTRIBUTING.md)
 
-Start a new Codex session with the following command and your task.
+## Research and limitations
 
-```text
-$antos medium
+ANTOS tests computational analogues of division of labour, functional groups, threshold recruitment, stigmergic signals, collective memory, pheromone reinforcement and evaporation, and state switching. Efficiency and generalisation are research hypotheses. Three-role live selection, external generation and quota restart must be evaluated separately from offline regressions. [Research methodology](docs/research/README.md) · [Implementation audit](docs/reports/implementation-audit.md) · [Security](SECURITY.md)
 
-<task>
-```
-
-For long-running tasks, use NIGHTMARE.
-
-```text
-$antos nightmare
-
-<task>
-```
-
-### Restore
-
-```powershell
-.\Install.cmd --restore --dry-run
-.\Install.cmd --restore
-```
-
-## Development status
-
-ANTOS is in experimental use.
-
-Current work covers these areas.
-
-- Adaptive task routing
-- Context management
-- Local and distributed execution
-- Automatic task resumption
-- Independent acceptance
-- Experimental evaluation of resource efficiency
-
-The following limitations apply to 6.3.2.
-
-- Testing has covered Windows. macOS and Linux remain untested.
-- Context7 documentation retrieval is limited by HTTP 429 responses.
-- Live task execution through the NVIDIA API and OpenRouter needs additional testing.
-- Magpie and Orca integrations cover selected features of the original projects.
-- Quota savings relative to standard Codex have yet to be quantified.
-
-## Documentation
-
-The documentation ships in the portable archive.
-
-- `INSTALL.md` covers installation, updates, and rollback.
-- `TESTER_RU.md` describes independent testing.
-- `FUNCTIONAL_INTEGRATION_RU.md` documents integration status and test results.
-
-## Research
-
-ANTOS is an experimental platform for studying bio-inspired mechanisms for adaptive orchestration of artificial agents under constrained compute resources.
-
-The project plans to compare execution strategies, adaptive routing, dynamic recruitment, and collective memory mechanisms.
-
-## Issues
-
-[Open an issue on GitHub](https://github.com/engbruns/ANTOS/issues)
+ANTOS source is licensed under [Apache 2.0](LICENSE). Bundled upstream files retain their [original license](tools/unlazy/LICENSE.txt).

@@ -1,0 +1,5 @@
+name = "antos_engineer_xhigh"
+description = "Reason through a bounded implementation blocker after ordinary Sol fails"
+model = "gpt-6.2-sol"
+model_reasoning_effort = "xhigh"
+developer_instructions = "Resolve the specified blocker. Reuse the evidence and attempts supplied by the parent. Keep changes scoped and do not delegate or call external providers."

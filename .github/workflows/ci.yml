@@ -1,0 +1,71 @@
+name: ANTOS checks
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows tests and portable release
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12.7'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+      - name: Check syntax and local documentation links
+        run: python -B scripts/check_repository.py
+      - name: Run offline regressions
+        run: python -B -m unittest discover -s tools -p 'test_*.py' -v
+      - name: Rebuild and verify the release ZIP
+        run: python -B scripts/build_portable.py
+      - name: Install and restore in an isolated profile
+        shell: pwsh
+        run: |
+          $isolated = Join-Path $env:RUNNER_TEMP 'antos-install-smoke'
+          Expand-Archive -LiteralPath 'dist/ANTOS-v6.3.2-portable.zip' -DestinationPath $isolated
+          $installer = Join-Path $isolated 'ANTOS-v6.3.2/install.py'
+          $homeDir = Join-Path $isolated 'tester'
+          $codexDir = Join-Path $homeDir '.codex'
+          python -B $installer --user-home $homeDir --codex-home $codexDir --dry-run
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B $installer --user-home $homeDir --codex-home $codexDir
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path -LiteralPath (Join-Path $codexDir 'gigachad-codex/tools/antos.py'))) { exit 1 }
+          python -B $installer --user-home $homeDir --codex-home $codexDir --restore
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (Test-Path -LiteralPath (Join-Path $codexDir 'gigachad-codex/tools/antos.py')) { exit 1 }
+
+  secrets:
+    name: Secret scan including archive history
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install checksum-pinned Gitleaks
+        shell: bash
+        run: |
+          file=gitleaks_8.30.1_linux_x64.tar.gz
+          curl --fail --silent --show-error --location "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/$file" -o "$file"
+          printf '%s  %s\n' 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb "$file" | sha256sum --check
+          tar -xzf "$file" -C "$RUNNER_TEMP" gitleaks
+      - name: Scan Git history and checkout with redacted results
+        shell: bash
+        run: |
+          "$RUNNER_TEMP/gitleaks" git . --log-opts='--all --full-history' --max-archive-depth 2 --max-decode-depth 2 --redact=100 --no-banner
+          "$RUNNER_TEMP/gitleaks" dir . --max-archive-depth 2 --max-decode-depth 2 --redact=100 --no-banner

@@ -1,0 +1,10 @@
+# Minimal example of the preferences ANTOS can add to an OpenAI Codex profile.
+# The installer merges missing values. Account model access can differ.
+model = "gpt-6.2-sol"
+model_reasoning_effort = "medium"
+
+[features]
+memories = true
+
+[memories]
+disable_on_external_context = true

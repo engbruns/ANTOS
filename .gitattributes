@@ -1,0 +1,16 @@
+* text=auto
+
+# Preserve the byte representation used by the versioned portable manifest.
+/agents/** -text
+/skills/** -text
+/tools/** -text
+/*.md -text
+/Install.cmd -text
+/Install.ps1 -text
+/install.py -text
+/SHA256SUMS.json -text
+
+/config/** text eol=lf
+/docs/** text eol=lf
+/scripts/** text eol=lf
+/.github/** text eol=lf

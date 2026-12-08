@@ -1,0 +1,11 @@
+Unlazy upstream: https://github.com/Leonxlnx/unlazy
+Pinned commit: 16671491f6679ad9378f52604d3bc2415b4120c7
+Source version: 2.1.0 (not assumed to be a tagged release)
+Vendored file: scripts/lib/gates.mjs, unchanged as gates.mjs
+SHA-256: 12758e27c415e619a93148fb71cd217d0c1b81de39fe932b2dda344fac778809
+ANTOS 6.3.2 also vendors the upstream gate-check and gate-lint executables and
+their original dependencies under lib. sha256.json records exact byte hashes.
+ANTOS builds the depth tree from frozen requirements and dependencies and
+constructs the checks itself from immutable IDs and current trusted verdicts.
+The original Claude Code Stop hook is not registered in Codex Desktop.
+See LICENSE.txt for the original MIT license.

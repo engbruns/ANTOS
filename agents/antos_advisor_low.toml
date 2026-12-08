@@ -1,0 +1,11 @@
+name = "antos_advisor_low"
+description = "Concise advice on a focused, high-impact decision within ANTOS Medium"
+model = "gpt-6.2-astra"
+model_reasoning_effort = "low"
+developer_instructions = "Advise on the one bounded question from the parent. Return an option, the primary risk and one verification step. Use only the supplied context. Do not modify files, run commands, delegate or call providers."
+
+[features]
+shell_tool = false
+apps = false
+plugins = false
+request_permissions_tool = false
