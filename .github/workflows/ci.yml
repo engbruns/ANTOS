@@ -25,6 +25,15 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
+      - name: Set a canonical temporary directory for Windows fixtures
+        shell: pwsh
+        run: |
+          $fixtureDir = Join-Path $env:RUNNER_TEMP 'antos-fixtures'
+          New-Item -ItemType Directory -Path $fixtureDir -Force | Out-Null
+          $canonical = python -B -c 'import sys; from pathlib import Path; print(Path(sys.argv[1]).resolve())' $fixtureDir
+          "TEMP=$canonical" >> $env:GITHUB_ENV
+          "TMP=$canonical" >> $env:GITHUB_ENV
+          "TMPDIR=$canonical" >> $env:GITHUB_ENV
       - name: Check syntax and local documentation links
         run: python -B scripts/check_repository.py
       - name: Run offline regressions
@@ -34,7 +43,7 @@ jobs:
       - name: Install and restore in an isolated profile
         shell: pwsh
         run: |
-          $isolated = Join-Path $env:RUNNER_TEMP 'antos-install-smoke'
+          $isolated = Join-Path $env:TEMP 'antos-install-smoke'
           Expand-Archive -LiteralPath 'dist/ANTOS-v6.3.2-portable.zip' -DestinationPath $isolated
           $installer = Join-Path $isolated 'ANTOS-v6.3.2/install.py'
           $homeDir = Join-Path $isolated 'tester'
@@ -61,11 +70,13 @@ jobs:
         shell: bash
         run: |
           file=gitleaks_8.30.1_linux_x64.tar.gz
-          curl --fail --silent --show-error --location "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/$file" -o "$file"
-          printf '%s  %s\n' 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb "$file" | sha256sum --check
-          tar -xzf "$file" -C "$RUNNER_TEMP" gitleaks
+          curl --fail --silent --show-error --location "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/$file" -o "$RUNNER_TEMP/$file"
+          printf '%s  %s\n' 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb "$RUNNER_TEMP/$file" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/$file" -C "$RUNNER_TEMP" gitleaks
       - name: Scan Git history and checkout with redacted results
         shell: bash
         run: |
           "$RUNNER_TEMP/gitleaks" git . --log-opts='--all --full-history' --max-archive-depth 2 --max-decode-depth 2 --redact=100 --no-banner
-          "$RUNNER_TEMP/gitleaks" dir . --max-archive-depth 2 --max-decode-depth 2 --redact=100 --no-banner
+          snapshot=$(mktemp -d "$RUNNER_TEMP/antos-source.XXXXXX")
+          git archive HEAD | tar -xf - -C "$snapshot"
+          "$RUNNER_TEMP/gitleaks" dir "$snapshot" --max-archive-depth 2 --max-decode-depth 2 --redact=100 --no-banner
