@@ -4,7 +4,7 @@ $gatewayInput = @($input)
 $runtimeFile = Join-Path $PSScriptRoot 'python-path.txt'
 $gatewayPython = [IO.File]::ReadAllText($runtimeFile).Trim()
 if (-not (Test-Path -LiteralPath $gatewayPython -PathType Leaf)) {
-    throw 'Python was moved. Reinstall GigaChad with -Python pointing at Python 3.11 or newer.'
+    throw 'Python was moved. Reinstall ANTOS with -Python pointing at Python 3.11 or newer.'
 }
 
 $previous = @{}

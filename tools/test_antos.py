@@ -66,7 +66,7 @@ class AntosTests(unittest.TestCase):
     def test_mode_constraints(self):
         low = self.spec(task("review", ASTRA, SOL, critical=True))
         self.assertFalse(core.permitted(low, low["tasks"][0], ASTRA, []))
-        medium = self.spec(task("review", ASTRA, critical=True), mode="medium")
+        medium = self.spec(task("review", ASTRA, critical=True, escalation_reason="Independent review of modeled risk"), mode="medium")
         t = medium["tasks"][0]
         self.assertTrue(core.permitted(medium, t, ASTRA, []))
         self.assertFalse(core.permitted(medium, t, {**ASTRA, "role": "astra-high"}, []))

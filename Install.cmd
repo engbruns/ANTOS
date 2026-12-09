@@ -1,8 +1,8 @@
 @echo off
 setlocal
-set "gigaPython=%USERPROFILE%\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe"
-if exist "%gigaPython%" (
-    "%gigaPython%" -X utf8 -B "%~dp0install.py" %*
+set "antosPython=%USERPROFILE%\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe"
+if exist "%antosPython%" (
+    "%antosPython%" -X utf8 -B "%~dp0install.py" %*
     exit /b
 )
 where py.exe >nul 2>nul

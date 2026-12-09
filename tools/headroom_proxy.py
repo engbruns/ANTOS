@@ -71,7 +71,7 @@ def launch_proxy(python, upstream_port, timeout):
         "--host", "127.0.0.1", "--port", str(port),
         "--openai-api-url", f"http://127.0.0.1:{upstream_port}/v1", "--disable-kompress",
     ]
-    with tempfile.TemporaryDirectory(prefix="gigachad-headroom-", ignore_cleanup_errors=True) as cwd, tempfile.TemporaryFile() as logs:
+    with tempfile.TemporaryDirectory(prefix="antos-headroom-", ignore_cleanup_errors=True) as cwd, tempfile.TemporaryFile() as logs:
         env = headroom_adapter.isolated_env()
         env.update(HOME=cwd, USERPROFILE=cwd, LOCALAPPDATA=cwd, APPDATA=cwd, CODEX_HOME=cwd,
                    HEADROOM_KOMPRESS_WARMUP="0", NO_PROXY="127.0.0.1,localhost")

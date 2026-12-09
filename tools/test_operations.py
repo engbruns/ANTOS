@@ -30,7 +30,7 @@ class OperationsTests(unittest.TestCase):
             with patch("operations.shutil.which", return_value="codex"), patch("operations.subprocess.run") as run:
                 run.return_value.returncode = 0
                 run.return_value.stdout = "\n".join(map(json.dumps, events))
-                result = operations.dispatch(db, "gigachad_worker", "test", None)
+                result = operations.dispatch(db, "antos_worker", "test", None)
                 command = run.call_args.args[0]
                 self.assertIn("--ephemeral", command)
                 self.assertIn("--ignore-user-config", command)

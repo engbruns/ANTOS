@@ -17,8 +17,8 @@ MAX_BYTES = 16 * 1024 * 1024
 def selected_python(executable=None):
     if executable:
         return Path(executable)
-    if os.getenv("GIGACHAD_HEADROOM_PYTHON"):
-        return Path(os.environ["GIGACHAD_HEADROOM_PYTHON"])
+    if os.getenv("ANTOS_HEADROOM_PYTHON"):
+        return Path(os.environ["ANTOS_HEADROOM_PYTHON"])
     if PROFILE.is_file():
         value = json.loads(PROFILE.read_text(encoding="utf-8")).get("python")
         if value:

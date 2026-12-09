@@ -1,4 +1,4 @@
-name = "gigachad_advisor"
+name = "antos_advisor"
 description = "Architecture and high-impact decisions, with a concise independent review"
 model = "gpt-6.2-astra"
 model_reasoning_effort = "high"

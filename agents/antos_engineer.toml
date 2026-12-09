@@ -1,4 +1,4 @@
-name = "gigachad_engineer"
+name = "antos_engineer"
 description = "Implementation and ordinary diagnosis for a bounded task"
 model = "gpt-6.2-sol"
 model_reasoning_effort = "medium"

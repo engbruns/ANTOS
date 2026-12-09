@@ -9,6 +9,7 @@ import re
 import sqlite3
 import time
 
+import antos_models
 import antos_native
 import antos_alarm
 import antos_gate
@@ -21,10 +22,7 @@ POLICIES = {"single_window", "multi_window", "until_complete"}
 LOCAL = {"managed-local", "ollama", "lmstudio", "local-openai"}
 EXTERNAL = {"nvidia", "openrouter", "magpie"}
 PROVIDERS = LOCAL | EXTERNAL | {"tool", "codex"}
-ROLES = {
-    "luna": "gigachad_worker", "sol": "gigachad_engineer", "sol-high": "gigachad_engineer_high",
-    "sol-xhigh": "antos_engineer_xhigh", "astra-low": "antos_advisor_low", "astra-high": "gigachad_advisor",
-}
+ROLES = antos_models.ROLES
 GROUPS = {"scout","analysis","architecture","implementation","verification","documentation","data","science","integration"}
 OPERATIONS = {"sum", "count", "sha256", "concat", "replace", "apply-patch", "research"}
 SECRET = re.compile(r"(?i)(?:nvapi-|sk-or-v1-|sk-proj-)[a-z0-9_-]{16,}|-----BEGIN [A-Z ]*PRIVATE KEY-----")
@@ -156,6 +154,9 @@ def validate_job(raw, project=None):
         task["complexity"] = task.get("complexity", 1)
         if type(task["complexity"]) is not int or not 0 <= task["complexity"] <= 3:
             raise ValueError("Invalid task complexity")
+        justification = task.get('escalation_reason')
+        if justification is not None and (not isinstance(justification, str) or not justification.strip() or len(justification)>300 or SECRET.search(justification)):
+            raise ValueError('Use a short non-secret justification for escalation')
         task["classification"] = task.get("classification", "private")
         if task["classification"] not in ("private", "public", "synthetic"):
             raise ValueError("Invalid data classification")
@@ -277,11 +278,13 @@ def validate_job(raw, project=None):
         native = [route for route in routes if route.get("native") is True]
         if native or "native_checks" in task:
             if (len(routes) != 1 or len(native) != 1 or native[0]["provider"] != "codex"
-                    or (native[0].get("role") not in antos_native.ROLES and not model_selection(native[0])) or not task.get("prompt")
+                    or not task.get("prompt")
                     or "edit" in task or "file" in task):
-                raise ValueError("A native stage needs one internal Sol route and explicit acceptance checks")
+                raise ValueError("A native stage needs one explicit internal route and acceptance checks")
             job["session_id"] = antos_native.session_id(job.get("session_id"))
             task["native_checks"] = antos_native.validate_checklist(task, relative, SECRET)
+            if antos_native.access(task)=="workspace-write" and antos_models.selection(native[0])[0] != "gpt-6.2-sol":
+                raise ValueError("Native worktree edits require a Sol implementation route")
             if task["classification"] != "private":
                 raise ValueError("Native development context must remain internal to Codex")
             if prior_native is not None and prior_native not in task["depends_on"]:
@@ -345,6 +348,8 @@ def permitted(job, task, route, attempts):
     if provider != "codex":
         return True
     mode = job["mode"]
+    if antos_models.costly(route) and not task.get("escalation_reason"):
+        return False
     if mode == "nightmare":
         return True
     role = route["role"]

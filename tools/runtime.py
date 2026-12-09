@@ -12,13 +12,6 @@ import sqlite3
 
 STATE = Path(__file__).resolve().parent.parent / "state"
 DEFAULT_DB = STATE / "runtime.sqlite3"
-ROLES = {
-    "worker": "gigachad_worker", "engineer": "gigachad_engineer",
-    "high": "gigachad_engineer_high", "advisor": "gigachad_advisor",
-}
-KINDS = ("routine", "code", "architecture", "math", "audit", "text", "data")
-MODES = ("economy", "balanced", "high", "audit")
-DEFAULT_CALL_BUDGET = dict(economy=1, balanced=1, high=2, audit=2)
 USAGE_COLUMNS = {
     "source": "TEXT", "requested_model": "TEXT", "reported_model": "TEXT",
     "cached_input_tokens": "INTEGER", "evidence_key": "TEXT",
@@ -106,35 +99,6 @@ def report(db):
     """)
     return [dict(zip(keys, row)) for row in rows]
 
-def plan(db, kind, complexity, mode, independent=False, critical=False, failures=0, available=(), advisor_calls=0):
-    if kind not in KINDS or mode not in MODES or not 0 <= complexity <= 3 or min(failures, advisor_calls) < 0:
-        raise ValueError("Invalid task attributes")
-    role = "direct"
-    reason = "Avoid delegation overhead"
-    if mode != "economy" and independent and complexity >= 2:
-        role = "worker" if kind == "routine" else ("high" if mode == "high" else "engineer")
-        reason = "Independent work block"
-    if role == "worker":
-        counts = db.execute("""
-            SELECT count(verified),sum(verified) FROM usage WHERE model=? AND kind=?
-        """, (ROLES[role], kind)).fetchone()
-        quality = db.execute("SELECT count(*),sum(passed) FROM quality WHERE model=? AND kind=?",
-                             (ROLES[role], kind)).fetchone()
-        total, passes = counts[0] + quality[0], (counts[1] or 0) + (quality[1] or 0)
-        if total >= 5 and passes / total < 0.8:
-            role, reason = "engineer", "Observed verified worker quality below threshold"
-    if role != "direct" and ROLES[role] not in available:
-        if role == "high" and ROLES["engineer"] in available:
-            role, reason = "engineer", "Sol High unavailable; confirmed Sol Medium"
-        else:
-            role, reason = "direct", "Role not confirmed available"
-    substantial_risk = critical or failures >= 2 or (kind in ("architecture", "math") and complexity == 3)
-    advisor_budget = 1 if mode in ("balanced", "high") else 2
-    advisor = (mode != "economy" and complexity >= 2 and advisor_calls < advisor_budget
-               and ROLES["advisor"] in available and (substantial_risk or mode == "audit"))
-    return {"executor": ROLES.get(role, role), "advisor": ROLES["advisor"] if advisor else None,
-            "reason": reason, "execution": "recommendation only; host must dispatch", "quota": None}
-
 def remember(db, project, key, body, source=None):
     if not (project.strip() and key.strip() and body.strip()) or len(body) > 50000:
         raise ValueError("Invalid memory entry")
@@ -199,15 +163,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", type=Path, default=DEFAULT_DB)
     command = parser.add_subparsers(dest="cmd", required=True)
-    a = command.add_parser("plan")
-    a.add_argument("--kind", choices=KINDS, required=True)
-    a.add_argument("--complexity", type=int, choices=range(4), required=True)
-    a.add_argument("--mode", choices=MODES, default="balanced")
-    a.add_argument("--available", nargs="*", default=[])
-    for flag in ("independent", "critical"):
-        a.add_argument(f"--{flag}", action="store_true")
-    for flag in ("failures", "advisor-calls"):
-        a.add_argument(f"--{flag}", type=int, default=0)
     a = command.add_parser("record")
     a.add_argument("--model", required=True)
     a.add_argument("--kind", required=True)
@@ -240,9 +195,7 @@ def main():
             out = index(**values)
         else:
             with open_db(db_path) as db:
-                if name == "plan":
-                    out = plan(db, **values)
-                elif name == "record":
+                if name == "record":
                     values["success"] = not values.pop("failed")
                     out = {"recorded": bool(record(db, **values))}
                 elif name == "report":

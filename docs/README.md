@@ -9,3 +9,5 @@
 | Independent audit | [Mechanism verification and known defects](reports/implementation-audit.md) | [Независимый аудит](reports/implementation-audit.md) |
 
 [Published release acceptance](reports/publication-audit.md) · [Signed verdicts](reports/acceptance/review.json) · [Public key](reports/acceptance/publication-auditor.pub) · [Desktop wake evidence](reports/acceptance/desktop-wake.json)
+
+[Аудит миграции 6.3.3](reports/legacy-cleanup.md) · [Реестр исключений](reports/legacy-exceptions.md) · [Проверка маршрутизации P0](reports/routing-p0.md)

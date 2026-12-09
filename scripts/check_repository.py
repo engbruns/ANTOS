@@ -15,7 +15,8 @@ FENCE = re.compile(r"^```[^\n]*\n.*?^```[^\n]*", re.MULTILINE | re.DOTALL)
 SENSITIVE_SUFFIX = {".db", ".sqlite", ".sqlite3", ".pem", ".key", ".log", ".pfx", ".p12"}
 SENSITIVE_NAMES = {"auth.json", "credentials.json", "id_rsa", "id_ed25519", "desktop.ini"}
 SENSITIVE_DIRS = {"state", "profiles", "install-backups", "__pycache__"}
-HISTORICAL_ASSETS = {"ANTOS-v6.3.2-portable.zip", "ANTOS-v6.3.2-portable.zip.sha256"}
+RETIRED_NAME = re.compile(r"giga[-_ ]?" + r"chad|\bgiga(?:Python|CodexHome)\b", re.IGNORECASE)
+NAME_EXCEPTIONS = {"tools/antos_migration.py", "tools/test_antos_install.py", "CHANGELOG.md", "docs/reports/legacy-exceptions.md"}
 
 
 def git_files():
@@ -42,8 +43,10 @@ def check_files(paths):
         if (path.is_symlink() or path.suffix.lower() in SENSITIVE_SUFFIX
                 or SENSITIVE_DIRS.intersection(relative.parts) or path.name in SENSITIVE_NAMES
                 or (path.name.startswith(".env") and path.name != ".env.example")
-                or (path.suffix.lower() == ".zip" and name not in HISTORICAL_ASSETS)):
+                or path.suffix.lower() == ".zip"):
             errors.append(f"Prohibited public file: {name}")
+        if name not in NAME_EXCEPTIONS and (RETIRED_NAME.search(name) or RETIRED_NAME.search(path.read_bytes().decode('utf-8',errors='ignore'))):
+            errors.append(f"Retired name in an active file: {name}")
         if path.suffix == ".py":
             compile(path.read_bytes(), name, "exec")
         elif path.suffix == ".mjs":

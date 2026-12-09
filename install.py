@@ -1,7 +1,7 @@
 """Install the portable ANTOS package in a local user profile."""
 import argparse
 import copy
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 import hashlib
 import json
 import os
@@ -14,10 +14,12 @@ import uuid
 from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parent
-VERSION = "6.3.2"
-BEGIN = "<!-- gigachad-codex:begin -->"
-END = "<!-- gigachad-codex:end -->"
-DOCUMENTS = ("START.md", "INSTALL.md", "USAGE.md", "V3.md", "V4.md", "V5.md", "ANTOS.md", "ARCHITECTURE.md", "INTEGRATIONS.md", "CHANGELOG.md", "TESTER_RU.md", "FUNCTIONAL_INTEGRATION_RU.md")
+from tools import antos_migration as migration
+
+VERSION = "6.3.3"
+BEGIN = "<!-- antos:begin -->"
+END = "<!-- antos:end -->"
+DOCUMENTS = ("START.md", "INSTALL.md", "ANTOS.md", "ARCHITECTURE.md", "INTEGRATIONS.md", "CHANGELOG.md", "TESTER_RU.md", "FUNCTIONAL_INTEGRATION_RU.md")
 TOOL_SUFFIXES = {".py", ".ps1", ".cmd", ".json", ".txt", ".mjs"}
 
 def sha(data):
@@ -83,18 +85,19 @@ def merge_config(data):
         text, current = candidate, actual
     return text.encode("utf-8-sig" if bom else "utf-8")
 
-def merge_guidance(data, fragment, prior_hash):
+def merge_guidance(data, fragment, prior_hash, markers=(BEGIN, END)):
+    begin, end = markers
     content = (data or b"").decode("utf-8-sig")
-    if BEGIN in content or END in content:
-        if content.count(BEGIN) != 1 or content.count(END) != 1:
-            raise ValueError("Existing GigaChad markers are ambiguous. Back up and resolve them before installation.")
-        start = content.index(BEGIN)
-        finish = content.index(END) + len(END)
+    if begin in content or end in content:
+        if content.count(begin) != 1 or content.count(end) != 1:
+            raise ValueError("Existing ANTOS markers are ambiguous. Back up and resolve them before installation.")
+        start = content.index(begin)
+        finish = content.index(end) + len(end)
         if finish <= start:
-            raise ValueError("Existing GigaChad markers are out of order.")
+            raise ValueError("Existing ANTOS markers are out of order.")
         old_fragment = content[start:finish]
         if old_fragment != fragment and sha(old_fragment.encode("utf-8")) != prior_hash:
-            raise ValueError("Existing GigaChad instructions have local changes. Back up and review them before updating.")
+            raise ValueError("Existing ANTOS instructions have local changes. Back up and review them before updating.")
         updated = content[:start] + fragment + content[finish:]
     else:
         separator = "\n\n" if content and not content.endswith("\n\n") else ""
@@ -111,14 +114,12 @@ def package_tools():
                   and file.name not in ("python-path.txt", "public-nvidia-consent.flag"))
 
 def scope_guard(path, user_home, codex_home):
-    package = codex_home / "gigachad-codex"
+    package = codex_home / "antos"
     skills = user_home / ".agents/skills"
     if path == codex_home / "config.toml" or path in (codex_home / "AGENTS.md", codex_home / "AGENTS.override.md"):
         return path.resolve() == path
     if path.parent == codex_home / "agents":
-        return (path.name.startswith(("gigachad_", "antos_")) and path.suffix == ".toml" and path.resolve() == path)
-    if path == skills / "gigachad-codex/SKILL.md":
-        return path.resolve() == path
+        return (path.name.startswith("antos_") and path.suffix == ".toml" and path.resolve() == path)
     if path.is_relative_to(skills):
         relative = path.relative_to(skills)
         return str(relative.parts[0]) in {item.name for item in (SOURCE / "skills").iterdir()
@@ -128,22 +129,19 @@ def scope_guard(path, user_home, codex_home):
         return (relative.parts[0] == "tools" or relative.as_posix() in DOCUMENTS) and path.resolve() == path
     return False
 
-def legacy_ownership(package):
-    raw = existing(package / "manifest.json")
-    if raw is None:
-        return {}
-    manifest = json.loads(raw)
-    records = manifest.get("files", [])
-    return {str(Path(item["path"])): item["sha256"] for item in records
-            if isinstance(item, dict) and isinstance(item.get("path"), str)
-            and isinstance(item.get("sha256"), str)}
-
 def install(user_home, codex_home, allow_public_nvidia, dry_run=False):
-    package = codex_home / "gigachad-codex"
+    package = codex_home / "antos"
     manifest_path = package / "deployment.json"
     old_manifest = existing(manifest_path)
     prior = json.loads(old_manifest) if old_manifest else {}
-    ownership = legacy_ownership(package) | prior.get("owned", {})
+    previous = migration.old_root(codex_home)
+    migrating = previous.exists()
+    legacy_prior, old_owned = migration.metadata(previous) if migrating else ({}, {})
+    if migrating and (old_manifest is not None or (package / 'state').exists()):
+        raise ValueError('Two installations found. Review their state before retrying.')
+    markers = legacy_prior if migrating else prior
+    ownership = old_owned | prior.get("owned", {})
+    windows = migration.windows_changes(user_home, codex_home, previous, package) if migrating else []
     planned = {}
     removals = {}
 
@@ -155,15 +153,14 @@ def install(user_home, codex_home, allow_public_nvidia, dry_run=False):
             raise FileExistsError(f"Existing file is not owned by this package or has local changes: {path}")
         planned[path] = data
 
-    old_skill = user_home / ".agents/skills/gigachad-codex/SKILL.md"
-    new_skill = SOURCE / "skills/antos/SKILL.md"
-    old_bytes = existing(old_skill)
-    if old_bytes is not None:
-        if not scope_guard(old_skill, user_home, codex_home) or ownership.get(str(old_skill)) != sha(old_bytes):
-            raise FileExistsError(f"Legacy skill is not owned or has local changes: {old_skill}")
-        if not new_skill.is_file():
-            raise FileNotFoundError(f"Packaged replacement skill is missing: {new_skill}")
-        removals[old_skill] = old_bytes
+    if migrating:
+        for path in migration.owned_candidates(user_home, codex_home):
+            before = existing(path)
+            if before is None:
+                continue
+            if not migration.external_target(path, user_home, codex_home) or ownership.get(str(path)) != sha(before):
+                raise FileExistsError(f"Existing compatibility file has local changes or unknown ownership: {path}")
+            removals[path] = before
 
     gateway_path = package / "tools/gateway.ps1"
     for file in sorted((SOURCE / "skills").rglob("*.md")):
@@ -187,14 +184,16 @@ def install(user_home, codex_home, allow_public_nvidia, dry_run=False):
     consent_path = package / "tools/public-nvidia-consent.flag"
     if allow_public_nvidia:
         add_owned(consent_path, b"granted\n")
-    elif existing(consent_path) == b"granted\n" and ownership.get(str(consent_path)) == sha(b"granted\n"):
-        add_owned(consent_path, b"granted\n")
+    else:
+        source_consent = previous / 'tools/public-nvidia-consent.flag' if migrating else consent_path
+        if source_consent.resolve() == source_consent and existing(source_consent) == b"granted\n" and ownership.get(str(source_consent)) == sha(b"granted\n"):
+            add_owned(consent_path, b"granted\n")
 
     config_path = codex_home / "config.toml"
     if not scope_guard(config_path, user_home, codex_home):
         raise ValueError("Unsafe configuration path")
     original_config = existing(config_path)
-    updated_config = merge_config(original_config)
+    updated_config = merge_config(migration.rebind_config(original_config, previous, package) if migrating else original_config)
     config_updated = updated_config != original_config
     guide_path = codex_home / "AGENTS.md"
     override = codex_home / "AGENTS.override.md"
@@ -204,13 +203,15 @@ def install(user_home, codex_home, allow_public_nvidia, dry_run=False):
         raise ValueError("Unsafe guidance path")
     original_guide = existing(guide_path)
     fragment = (SOURCE / "AGENTS.fragment.md").read_text(encoding="utf-8").strip()
-    guidance_hash = prior.get("guidance_sha256")
+    guide_markers = migration.old_guidance(original_guide, (BEGIN, END)) if migrating else (BEGIN, END)
+    begin, end = guide_markers
+    guidance_hash = markers.get("guidance_sha256")
     if guidance_hash is None and original_guide and ownership.get(str(guide_path)) == sha(original_guide):
         # Legacy manifests attest the entire file. Replace only its marked package block.
         marked = original_guide.decode("utf-8-sig")
-        if marked.count(BEGIN) == marked.count(END) == 1:
-            guidance_hash = sha(marked[marked.index(BEGIN):marked.index(END) + len(END)].encode("utf-8"))
-    updated_guide = merge_guidance(original_guide, fragment, guidance_hash)
+        if marked.count(begin) == marked.count(end) == 1:
+            guidance_hash = sha(marked[marked.index(begin):marked.index(end) + len(end)].encode("utf-8"))
+    updated_guide = merge_guidance(original_guide, fragment, guidance_hash, guide_markers)
     originals = {path: existing(path) for path in planned}
     owned = {str(path): sha(data) for path, data in planned.items()}
 
@@ -228,12 +229,12 @@ def install(user_home, codex_home, allow_public_nvidia, dry_run=False):
         "config_path": str(config_path),
         "backup": prior.get("backup"),
     }
-    if not changed and not removals and manifest == prior:
+    if not migrating and not changed and not removals and manifest == prior:
         print("ANTOS is already up to date.")
         return
 
     if dry_run:
-        print(json.dumps([str(p) for p in changed] + [str(p) for p in removals], indent=2))
+        print(json.dumps([str(p) for p in changed] + [str(p) for p in removals] + ([str(previous)] if migrating else []), indent=2))
         return
     backup = package / "install-backups" / uuid.uuid4().hex
     backup.mkdir(parents=True)
@@ -252,7 +253,11 @@ def install(user_home, codex_home, allow_public_nvidia, dry_run=False):
     (backup / "changes.json").write_text(json.dumps(snapshot, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     manifest["backup"] = str(backup)
 
+    if migrating:
+        migration.check_windows_processes(user_home, previous, package)
+        migration.stage(backup, windows)
     written = []
+    installed_manifest = (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
     try:
         for path, after in changed.items():
             if existing(path) != originals[path]:
@@ -271,8 +276,13 @@ def install(user_home, codex_home, allow_public_nvidia, dry_run=False):
             written.append(path)
         if existing(manifest_path) != old_manifest:
             raise RuntimeError("Deployment manifest changed during installation.")
-        atomic_write(manifest_path, (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
+        atomic_write(manifest_path, installed_manifest)
+        if migrating:
+            migration.activate(previous, package, backup, windows)
     except BaseException:
+        if existing(manifest_path) == installed_manifest:
+            if old_manifest is None: manifest_path.unlink()
+            else: atomic_write(manifest_path, old_manifest)
         for path in reversed(written):
             expected_after = changed.get(path)
             if (expected_after is None and existing(path) is None) or existing(path) == expected_after:
@@ -287,17 +297,19 @@ def install(user_home, codex_home, allow_public_nvidia, dry_run=False):
     print(f"Checksums and backup: {manifest_path}.")
 
 def restore_latest(codex_home, user_home, dry_run=False):
-    package = codex_home / "gigachad-codex"
+    package = codex_home / "antos"
     manifest_path = package / "deployment.json"
-    manifest = json.loads(manifest_path.read_bytes())
+    current_manifest = manifest_path.read_bytes()
+    manifest = json.loads(current_manifest)
     backup = Path(manifest["backup"]).resolve()
     if not backup.is_relative_to(package / "install-backups"):
         raise ValueError("Invalid backup location")
+    migrated = (backup / "migration.json").is_file()
     snapshot = json.loads((backup / "changes.json").read_bytes())
     planned = {}
     for name, info in snapshot.items():
         path = Path(name)
-        if not scope_guard(path, user_home, codex_home):
+        if not scope_guard(path, user_home, codex_home) and not (migrated and migration.external_target(path, user_home, codex_home)):
             raise ValueError("Invalid restore target")
         current = existing(path)
         if (sha(current) if current is not None else None) != info["after_sha256"]:
@@ -311,6 +323,8 @@ def restore_latest(codex_home, user_home, dry_run=False):
         planned[path] = (current, old)
     if dry_run:
         print(json.dumps([str(p) for p in planned], indent=2)); return
+    if migrated:
+        migration.check_windows_processes(user_home, package, migration.old_root(codex_home))
     written = []
     try:
         for path,(current,old) in planned.items():
@@ -321,7 +335,11 @@ def restore_latest(codex_home, user_home, dry_run=False):
         previous = existing(backup / "deployment.json")
         if previous is None: manifest_path.unlink()
         else: atomic_write(manifest_path,previous)
+        if migrated:
+            migration.reverse(migration.old_root(codex_home), package, backup)
     except BaseException:
+        if existing(manifest_path) != current_manifest:
+            atomic_write(manifest_path, current_manifest)
         for path in reversed(written):
             current, restored = planned[path]
             if existing(path) == restored:
@@ -334,15 +352,26 @@ def restore_latest(codex_home, user_home, dry_run=False):
 
 @contextmanager
 def installation_guard(codex_home, dry_run):
-    db = codex_home / "gigachad-codex/state/antos.sqlite3"
-    if dry_run or not db.is_file():
+    if dry_run:
         yield
         return
     sys.path.insert(0, str(SOURCE / "tools"))
     try:
         from antos import controller_lock
-        with controller_lock(db, ".watch.lock"), controller_lock(db):
-            yield
+        with controller_lock(codex_home / '.antos-install.lock'):
+            marker = codex_home / '.antos-installing'
+            if marker.exists():
+                raise RuntimeError('Earlier installation was interrupted. Inspect the installer backup before restarting.')
+            with ExitStack() as locks:
+                for root in (migration.old_root(codex_home), codex_home / 'antos'):
+                    for db in migration.databases(root):
+                        for suffix in ('.watch.lock','.alarm-worker.lock','.lock'):
+                            locks.enter_context(controller_lock(db, suffix))
+            marker.touch(exist_ok=False)
+            try:
+                yield
+            finally:
+                marker.unlink()
     finally:
         sys.path.pop(0)
 
@@ -353,6 +382,7 @@ def main():
     parser.add_argument("--allow-public-nvidia", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--restore", action="store_true")
+    parser.add_argument('--project-memory', type=Path, help='Migrate only the explicitly selected project memory directory')
     args = parser.parse_args()
     checksums = json.loads((SOURCE / "SHA256SUMS.json").read_text(encoding="utf-8"))
     required = {file.relative_to(SOURCE).as_posix() for file in package_tools()}
@@ -365,6 +395,10 @@ def main():
         path = (SOURCE / name).resolve()
         if not path.is_relative_to(SOURCE) or sha(path.read_bytes()) != digest:
             raise ValueError(f"Archive integrity check failed for {name}")
+    if args.project_memory is not None:
+        changed = migration.project_memory(args.project_memory,reverse=args.restore,dry_run=args.dry_run)
+        print('Project memory migration planned or applied.' if changed else 'No project memory to migrate.')
+        return
     user_home = args.user_home.resolve()
     codex_home = (args.codex_home or user_home / ".codex").resolve()
     if args.restore:

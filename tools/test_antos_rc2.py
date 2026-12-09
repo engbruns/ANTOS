@@ -31,7 +31,7 @@ class NightmareTests(unittest.TestCase):
 
     def submit(self, **kwargs):
         spec = core.validate_job({'id': 'test', 'project': self.tmp.name, 'mode': 'nightmare',
-            'tasks': [{'id': 'answer', 'prompt': 'Return OK', 'expected': 'OK',
+            'tasks': [{'id': 'answer', 'prompt': 'Return OK', 'expected': 'OK', 'escalation_reason': 'Exercise the bounded test route',
                        'routes': [{'provider': 'codex', 'model': 'gpt-example', 'effort': 'ultra'}]}]} | kwargs)
         spec.update(codex_approved=True, auto_resume=True)
         key='ssh-ed25519 ' + base64.b64encode(b'\x00\x00\x00\x0bssh-ed25519\x00\x00\x00\x20' + bytes(range(32))).decode()

@@ -132,7 +132,7 @@ def open_client(sink, timeout, *, workspace=False):
     if workspace:
         for name in ("OPENAI_API_KEY", "CODEX_API_KEY"):
             env.pop(name, None)
-    with tempfile.TemporaryDirectory(prefix="gigachad-app-server-") as cwd:
+    with tempfile.TemporaryDirectory(prefix="antos-app-server-") as cwd:
         process = subprocess.Popen(
             [exe, "app-server", *settings(workspace), "-c", "agents.enabled=false"],
             cwd=cwd if workspace in (False, True) else str(workspace),
@@ -141,7 +141,7 @@ def open_client(sink, timeout, *, workspace=False):
         )
         try:
             client = Capture(process, sink, timeout)
-            client.request("initialize", {"clientInfo": {"name": "gigachad-v5", "version": "5.1"}})
+            client.request("initialize", {"clientInfo": {"name": "antos", "version": "6.3.3"}})
             client.send({"method": "initialized", "params": {}})
             yield client, cwd
         finally:
@@ -153,6 +153,20 @@ def open_client(sink, timeout, *, workspace=False):
                 process.wait(timeout=10)
             process.stdin.close()
             process.stdout.close()
+
+def model_catalog():
+    import io
+    models = {}
+    with open_client(io.StringIO(), 25) as (client, _):
+        cursor = None
+        while True:
+            result = client.request('model/list', {'includeHidden':True,'cursor':cursor})
+            for item in result['data']:
+                models[item['model']] = {effort['reasoningEffort'] for effort in item['supportedReasoningEfforts']}
+            cursor = result.get('nextCursor')
+            if cursor is None:
+                return models
+
 
 def capture(prompt, path, model, effort, expected=None, timeout=100):
     if not prompt.strip() or len(prompt) > 4000:
@@ -179,9 +193,13 @@ def main():
     parser.add_argument("--effort", default="medium", choices=("low", "medium", "high"))
     parser.add_argument("--expected")
     parser.add_argument("--approve-call", action="store_true")
+    parser.add_argument("--escalation-reason")
     args = parser.parse_args()
     if not args.approve_call:
         parser.error("--approve-call is required")
+    from antos_models import costly
+    if costly({'model':args.model,'effort':args.effort}) and not (args.escalation_reason or '').strip():
+        parser.error('Give a reason for the expensive model route')
     try:
         result = capture(args.prompt_file.read_text(encoding="utf-8-sig"), args.capture_file,
                          args.model, args.effort, args.expected)

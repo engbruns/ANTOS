@@ -6,7 +6,6 @@ from pathlib import Path
 
 import antos
 import antos_core as core
-import runtime
 
 WINDOW = 18000
 WEEK = 604800
@@ -72,11 +71,7 @@ def benchmark():
     job = {"id": "comparison", "mode": "medium", "week_cap_pp": 50, "parallel": 3, "tasks": [
         {"id": f"operation-{i}", "input": [1, 2], "expected": 3, "routes": [remote, sol, tool, luna],
          "classification": "synthetic", "prompt": "Return the sum of 1 and 2."} for i in range(1,4)]}
-    # Use the preserved v5 planner for the historical route, never actual inference.
-    with tempfile.TemporaryDirectory(prefix="antos-v5-baseline-") as folder, closing(runtime.connect(Path(folder) / "legacy.db")) as db:
-        legacy = runtime.plan(db, "routine", 1, "balanced", independent=True, available=runtime.ROLES.values())
-    legacy_route = luna if legacy["executor"] == runtime.ROLES["worker"] else sol
-    compared = {"A_single": [sol], "B_generic": [luna], "C_v5_1_1_policy_proxy": [legacy_route], "D_antos": None}
+    compared = {"A_single": [sol], "B_generic": [luna], "D_antos": None}
     output = {}
     for label, routes in compared.items():
         spec = copy.deepcopy(job)

@@ -1,4 +1,4 @@
-# ANTOS 6.3.2
+# ANTOS 6.3.3
 
 Распакуйте архив и запустите `Install.cmd`. В новом чате используйте `$antos low`, `$antos medium`, `$antos high` или `$antos nightmare` и опишите задачу. По умолчанию действует LOW.
 

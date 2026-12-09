@@ -1,4 +1,4 @@
-name = "gigachad_worker"
+name = "antos_worker"
 description = "Routine execution in a well-specified scope"
 model = "gpt-6-luna"
 model_reasoning_effort = "low"

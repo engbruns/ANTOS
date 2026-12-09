@@ -1,5 +1,5 @@
-name = "gigachad_engineer_high"
-description = "Solve a difficult, bounded implementation block in GigaChad high mode"
+name = "antos_engineer_high"
+description = "Solve a difficult, bounded implementation block in ANTOS HIGH mode"
 model = "gpt-6.2-sol"
 model_reasoning_effort = "high"
 developer_instructions = "Implement the assigned difficult block within its stated ownership. Preserve project contracts, verify focused edge cases, and report changes and remaining risks. Coordinate through the parent. Do not start additional agents or call external providers."

@@ -8,7 +8,6 @@ import unittest
 from unittest.mock import patch
 
 import context_tools
-import engine
 import gateway
 import headroom_adapter
 import local_models
@@ -70,36 +69,7 @@ class IntegrationTests(unittest.TestCase):
         with patch("local_models.request", return_value={"models": [{"name": "a", "remote_host": "fixture"}]}):
             self.assertEqual(local_models.status("ollama")["models"], [])
 
-    def test_fallback_only_sends_original_task(self):
-        values = []
-        def dispatch(db, role, prompt, *args):
-            if role == runtime.ROLES["advisor"]:
-                return {"success": True, "answer": "ADVICE_SENTINEL"}
-            self.assertIn("PRIVATE_REFERENCE", prompt)
-            return {"success": False}
-        def partner(text, *args, **kwargs):
-            values.append(text)
-            return {"content": "ok", "model": "reported"}
-        with runtime.open_db(self.root / "db") as db:
-            runtime.remember(db, "case", "architecture", "PRIVATE_REFERENCE")
-            with patch("engine.gateway.call", side_effect=partner):
-                answer = engine.execute(db, "architecture question",
-                                        [runtime.ROLES["engineer"], runtime.ROLES["advisor"]],
-                                        critical=True, project="case", expected="ok",
-                                        external={"provider": "nvidia", "model": "bolt"}, dispatch=dispatch, max_calls=3)
-            self.assertEqual(answer["status"], "verified")
-            self.assertEqual(values, ["architecture question"])
 
-    def test_default_balanced_uses_one_call_even_when_validation_fails(self):
-        calls = []
-        def dispatch(db, role, prompt, *args):
-            calls.append(role)
-            return {"success": True, "answer": "wrong"}
-        with runtime.open_db(self.root / "db") as db:
-            result = engine.execute(db, "architecture", list(runtime.ROLES.values()),
-                                    critical=True, expected="correct", dispatch=dispatch)
-        self.assertEqual(result["status"], "blocked")
-        self.assertEqual(calls, [runtime.ROLES["engineer"]])
 
     def test_telemetry_deduplicates_and_preserves_unknown_identity(self):
         path = self.jsonl("events.jsonl", [
@@ -163,16 +133,3 @@ class IntegrationTests(unittest.TestCase):
         output = operations.dependencies(self.root)
         self.assertIn("pkg/b.py", {edge["target"] for edge in output["edges"]})
         self.assertTrue(output["cycle"])
-
-    def test_paired_benchmark_uses_same_fixture_and_known_expected_output(self):
-        inputs = []
-        def dispatch(db, role, prompt, root, kind):
-            inputs.append(prompt)
-            return {"success": True, "answer": json.dumps(engine.FIXTURES["coding-fixture"][2]),
-                    "usage": {"input_tokens": 10}, "seconds": 0.1}
-        with runtime.open_db(self.root / "db") as db:
-            result = engine.benchmark(db, [runtime.ROLES["worker"], runtime.ROLES["engineer"]],
-                                      ["coding-fixture"], dispatch=dispatch)
-        self.assertEqual(len(result["results"]), 2)
-        self.assertEqual(inputs[0], inputs[1])
-        self.assertTrue(all(row["passed"] for row in result["results"]))

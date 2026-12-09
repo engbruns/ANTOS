@@ -4,21 +4,20 @@ import argparse
 import hashlib
 import json
 from pathlib import Path, PurePosixPath
+import subprocess
 import tempfile
 import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "6.3.2"
+VERSION = "6.3.3"
 MANIFEST = "SHA256SUMS.json"
-RELEASE_TIMESTAMP = (2026, 12, 7, 0, 0, 0)
-RELEASE_SHA256 = "896a448d9e47eec1bf98ddb527a95e3088732b3e04f64f8a54aa85441e8d2e8b"
+RELEASE_TIMESTAMP = (2026, 12, 9, 0, 0, 0)
 NAMESPACES = {"agents", "skills", "tools"}
 ROOT_FILES = {
     "AGENTS.fragment.md", "ANTOS.md", "ARCHITECTURE.md", "CHANGELOG.md",
     "FUNCTIONAL_INTEGRATION_RU.md", "INSTALL.md", "INTEGRATIONS.md", "Install.cmd",
-    "Install.ps1", "START.md", "TESTER_RU.md", "USAGE.md", "V3.md", "V4.md", "V5.md",
-    "install.py",
+    "Install.ps1", "START.md", "TESTER_RU.md", "LICENSE", "THIRD_PARTY_NOTICES.md", "install.py",
 }
 
 
@@ -44,6 +43,13 @@ def read_input(name):
     return source.read_bytes()
 
 
+def refresh_manifest():
+    tracked = subprocess.check_output(['git','-C',ROOT,'ls-files','-z']).decode().split('\0')
+    names = sorted(set(ROOT_FILES) | {name for name in tracked if name.split('/')[0] in NAMESPACES})
+    hashes = {name:digest(read_input(name)) for name in names}
+    (ROOT/MANIFEST).write_bytes((json.dumps(hashes,indent=2,ensure_ascii=False)+'\n').encode())
+
+
 def build(output, development):
     manifest = (ROOT / MANIFEST).read_bytes()
     hashes = json.loads(manifest)
@@ -54,9 +60,6 @@ def build(output, development):
     basename = f"ANTOS-v{VERSION}"
     if development:
         basename += "-dev"
-        for name in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
-            files[name] = (ROOT / name).read_bytes()
-            actual[name] = digest(files[name])
         manifest = (json.dumps(actual, indent=2, ensure_ascii=False, sort_keys=True) + "\n").encode()
     elif actual != hashes:
         changed = ", ".join(name for name in hashes if actual[name] != hashes[name])
@@ -80,8 +83,6 @@ def build(output, development):
                 if digest(archive.read(f"{basename}/{name}")) != digest(data):
                     raise ValueError(f"Portable archive failed content verification: {name}")
         sha256 = digest(staging.read_bytes())
-        if not development and sha256 != RELEASE_SHA256:
-            raise ValueError(f"ZIP bytes differ from the historical release ({sha256}); use the documented build runtime")
         checksum = staging.with_suffix(".zip.sha256")
         checksum.write_bytes(f"{sha256}  {archive_path.name}\n".encode("ascii"))
         publish(staging, archive_path)
@@ -92,8 +93,12 @@ def build(output, development):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT / "dist")
+    parser.add_argument("--refresh-manifest", action="store_true", help="Write fresh hashes for the staged release source")
     parser.add_argument("--development", action="store_true", help="Build a distinct local snapshot with recalculated hashes")
     args = parser.parse_args()
+    if args.refresh_manifest:
+        refresh_manifest()
+        return
     archive, sha256 = build(args.output, args.development)
     print(f"{sha256}  {archive}")
 

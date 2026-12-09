@@ -44,18 +44,18 @@ jobs:
         shell: pwsh
         run: |
           $isolated = Join-Path $env:TEMP 'antos-install-smoke'
-          Expand-Archive -LiteralPath 'dist/ANTOS-v6.3.2-portable.zip' -DestinationPath $isolated
-          $installer = Join-Path $isolated 'ANTOS-v6.3.2/install.py'
+          Expand-Archive -LiteralPath 'dist/ANTOS-v6.3.3-portable.zip' -DestinationPath $isolated
+          $installer = Join-Path $isolated 'ANTOS-v6.3.3/install.py'
           $homeDir = Join-Path $isolated 'tester'
           $codexDir = Join-Path $homeDir '.codex'
           python -B $installer --user-home $homeDir --codex-home $codexDir --dry-run
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -B $installer --user-home $homeDir --codex-home $codexDir
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (-not (Test-Path -LiteralPath (Join-Path $codexDir 'gigachad-codex/tools/antos.py'))) { exit 1 }
+          if (-not (Test-Path -LiteralPath (Join-Path $codexDir 'antos/tools/antos.py'))) { exit 1 }
           python -B $installer --user-home $homeDir --codex-home $codexDir --restore
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (Test-Path -LiteralPath (Join-Path $codexDir 'gigachad-codex/tools/antos.py')) { exit 1 }
+          if (Test-Path -LiteralPath (Join-Path $codexDir 'antos/tools/antos.py')) { exit 1 }
 
   secrets:
     name: Secret scan including archive history

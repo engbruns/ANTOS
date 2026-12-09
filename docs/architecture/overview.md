@@ -1,4 +1,4 @@
-# ANTOS 6.3.2 architecture
+# ANTOS 6.3.3 architecture
 
 The registered-task controller is [tools/antos.py](../../tools/antos.py). `submit` loads a dependency graph. `submit-text` creates a small graph from explicit file targets, a deterministic replacement or an exact result. `antos_core.validate_job` validates dependencies, route descriptors, permitted write paths, group labels and budgets before SQLite registration. `scout` reports planned choices and optionally asks [Graphify](../../tools/antos_graphify.py) for tracked-code impact.
 
@@ -20,7 +20,7 @@ When a job supplies mobilization signals, `mobilize` computes `(3 × budget_gain
 
 ## Routing and budgets
 
-`antos_core.ROLES` maps Luna, Sol and Astra to [agent definitions](../../agents/). The controller evaluates declared alternatives. `antos.py:priority` accounts for route class, the cost of retry, observed verified outcomes and resource estimates. It gives deterministic operations priority. `operations.dispatch` and `antos_native` pass the selected model and effort to the available Codex interfaces.
+[antos_models.py](../../tools/antos_models.py) maps Luna, Sol and Astra to [agent definitions](../../agents/). Expensive model routes require explicit scope justification, including in NIGHTMARE. The controller evaluates declared alternatives. `antos.py:priority` accounts for route class, the cost of retry, observed verified outcomes and resource estimates. It gives deterministic operations priority. `operations.dispatch` and `antos_native` pass the selected model and effort to the available Codex interfaces.
 
 | Mode | Controller window ceiling | Selected Codex constraints |
 | --- | ---: | --- |
@@ -35,7 +35,7 @@ The table describes per-job limits on the five-hour scale. `antos_core.gate` als
 
 `antos_core.reputation` uses a 14-day half-life for observations from the last 90 days, at least three outcomes and total weight of at least one. Its smoothed mean is `(1 + weighted reward) / (2 + total weight)`. Verification, elapsed time, token and cost observations influence the reinforcement recorded by `antos_core.reinforce`. `quota_estimate` uses a supplied estimate or at least five eligible recent observations from a comparable cohort. The routing statistics are scoped to the chosen SQLite database and profile.
 
-Verified task outputs and the controller journal provide shared state for registered tasks. Independent users do not share memory automatically. The older [engine.py](../../tools/engine.py) and [runtime.py](../../tools/runtime.py) implement project context retrieval through a separate SQLite store. [context_tools.py](../../tools/context_tools.py) and the [context skill](../../skills/context-optimizer/SKILL.md) support bounded local extraction.
+Verified task outputs and the controller journal provide shared state for registered tasks. Independent users do not share memory automatically. [antos_diagnostics.py](../../tools/antos_diagnostics.py) and [runtime.py](../../tools/runtime.py) implement bounded project context retrieval through a separate SQLite store. [context_tools.py](../../tools/context_tools.py) and the [context skill](../../skills/context-optimizer/SKILL.md) support bounded local extraction.
 
 ## NIGHTMARE and Completion Gate
 

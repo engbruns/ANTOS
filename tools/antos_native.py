@@ -10,11 +10,10 @@ import sys
 import uuid
 
 import native_capture
+import antos_models
 import antos_registry
 
 RESULT = "native-stage-verified"
-ROLES = {"sol": "medium", "sol-high": "high", "sol-xhigh": "xhigh"}
-MODEL = "gpt-6.2-sol"
 MAX_FILES = 4000
 MAX_BYTES = 100 * 1024 * 1024
 
@@ -196,11 +195,12 @@ def completed_marker(turn, marker):
     return False
 
 def run(job, task, route, checkpoint, client_factory=native_capture.open_client):
-    model, effort = ((route["model"], route["effort"]) if "model" in route else (MODEL, ROLES[route["role"]]))
+    model, effort = antos_models.selection(route)
     root = worktree(job["project"])
     thread = checkpoint["thread_id"]
     checks = task["native_checks"]
-    metrics = {"thread_id": thread, "requested_model": model}
+    metrics = {"thread_id": thread, "requested_model": model, "requested_effort": effort,
+               "actual_model": None, "actual_effort": None}
     turn_id = None
     sandbox_mode = access(task)
     try:
@@ -217,11 +217,16 @@ def run(job, task, route, checkpoint, client_factory=native_capture.open_client)
                 return {"fault": "native_workspace_write_denied", "metrics": metrics | {"confirmed_no_dispatch": True}}
             resumed = client.request("thread/resume", {"threadId": thread, "excludeTurns": True,
                 "cwd": str(root), "model": model, "modelProvider": "openai", "approvalPolicy": "never",
-                "sandbox": sandbox_mode})
+                "sandbox": sandbox_mode, "config": {"model_reasoning_effort": effort}})
             if (resumed["thread"]["id"] != thread or Path(resumed["cwd"]).resolve() != root
                     or resumed.get("approvalPolicy") != "never"
                     or resumed.get("sandbox", {}).get("type") != ("workspaceWrite" if sandbox_mode == "workspace-write" else "readOnly")):
                 raise ValueError("App Server did not confirm the requested workspace permissions")
+            metrics['configured_model'] = resumed.get('model') or resumed['thread'].get('model')
+            metrics['configured_effort'] = resumed.get('reasoningEffort') or resumed['thread'].get('reasoningEffort')
+            for name, expected in (('configured_model',model),('configured_effort',effort)):
+                if metrics[name] is not None and metrics[name] != expected:
+                    return {'fault':'native_'+name+'_mismatch','metrics':metrics | {'confirmed_no_dispatch':True}}
             if fingerprint(root)["fingerprint"] != checkpoint["fingerprint"]:
                 return {"fault": "native_worktree_changed", "metrics": metrics | {"confirmed_no_dispatch": True}}
             prompt = checkpoint["marker"] + "\n" + task["prompt"]
@@ -258,6 +263,7 @@ def run(job, task, route, checkpoint, client_factory=native_capture.open_client)
                             ("output_tokens", "outputTokens"), ("reasoning_tokens", "reasoningOutputTokens"))}
                 if method == "model/rerouted" and params.get("turnId") == turn_id:
                     metrics["actual_model"] = params.get("toModel")
+                    metrics["rerouted"] = metrics["actual_model"] != model
                 if method == "turn/completed" and params.get("turn", {}).get("id") == turn_id:
                     metrics["usage"] = marker_usage or None
                     if params["turn"].get("status") != "completed":
@@ -268,6 +274,8 @@ def run(job, task, route, checkpoint, client_factory=native_capture.open_client)
                             return {"fault": "quota", "metrics": metrics | {"native_retry_checkpoint": retry}}
                         return {"fault": "native_turn_incomplete", "metrics": metrics | {"native_review": True}}
                     break
+            if metrics.get('rerouted'):
+                return {'fault':'model_rerouted','metrics':metrics | {'native_review':True}}
             if checks.get("response") is not None and client.last_answer.strip() != checks["response"]:
                 return {"fault": "native_response_check_failed", "metrics": metrics | {"native_review": True}}
             if not check_files(root, checks["files"]):

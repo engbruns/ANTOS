@@ -14,7 +14,7 @@ class InstallerTests(unittest.TestCase):
             p=Path(d); install.install(p,p/'.codex',False,True); self.assertFalse((p/'.codex').exists())
     def test_install_repeat_conflict(self):
         with tempfile.TemporaryDirectory() as d:
-            p=Path(d); c=p/'.codex'; install.install(p,c,False); m=c/'gigachad-codex/deployment.json'; before=m.read_bytes(); install.install(p,c,False); self.assertEqual(before,m.read_bytes()); f=c/'agents/gigachad_worker.toml'; f.write_text('changed');
+            p=Path(d); c=p/'.codex'; install.install(p,c,False); m=c/'antos/deployment.json'; before=m.read_bytes(); install.install(p,c,False); self.assertEqual(before,m.read_bytes()); f=c/'agents/antos_worker.toml'; f.write_text('changed');
             with self.assertRaises(FileExistsError): install.install(p,c,False)
 
     def test_restore(self):
@@ -22,10 +22,10 @@ class InstallerTests(unittest.TestCase):
             profile = Path(directory)
             codex_home = profile / ".codex"
             install.install(profile, codex_home, False)
-            state = codex_home / "gigachad-codex/state"
+            state = codex_home / "antos/state"
             state.mkdir()
             marker = state / "keep.txt"
             marker.write_text("unchanged", encoding="utf-8")
             install.restore_latest(codex_home, profile)
-            self.assertFalse((codex_home / "gigachad-codex/deployment.json").exists())
+            self.assertFalse((codex_home / "antos/deployment.json").exists())
             self.assertEqual(marker.read_text(encoding="utf-8"), "unchanged")

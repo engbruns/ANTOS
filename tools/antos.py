@@ -22,24 +22,22 @@ import antos_alarm
 import antos_gate
 import antos_unlazy
 import antos_discovery
+import antos_models
 import antos_native
 import antos_patch
 import antos_project
 import antos_graph
 import antos_registry
+import antos_routing_report
 import gateway
 import headroom_adapter
 import local_server
+import native_capture
 import operations
 import quota
 import runtime
 
 DEFAULT_DB = runtime.STATE / "antos.sqlite3"
-operations.MODELS.update({
-    "antos_engineer_xhigh": ("gpt-6.2-sol", "xhigh"),
-    "antos_advisor_low": ("gpt-6.2-astra", "low"),
-})
-
 def read_input(job, task):
     if "file" not in task:
         return None
@@ -83,6 +81,13 @@ def user_provider_key(name):
 
 def execute(job, task, route, dependencies):
     provider = route["provider"]
+    if provider == 'codex' and 'model' in route:
+        try:
+            available = native_capture.model_catalog()
+        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
+            return {'fault':'model_catalog_unavailable','metrics':{'confirmed_no_dispatch':True}}
+        if route['effort'] not in available.get(route['model'], ()):
+            return {'fault':'model_unavailable','metrics':{'confirmed_no_dispatch':True}}
     if route.get("native"):
         with workspace_lock(job):
             return antos_native.run(job, task, route, task["_native_before"])
@@ -118,7 +123,7 @@ def execute(job, task, route, dependencies):
         result = gateway.call(task["prompt"], approved=True, provider=provider, model=route["model"],
                               upstream=route.get("upstream"), max_tokens=route["max_tokens"],
                               credential_lookup=user_provider_key, **extra)
-        metrics = {'model': result['model'], 'usage': result['usage']}
+        metrics = {'model': result['model'], 'actual_model':result['model'], 'requested_model': route['model'], 'usage': result['usage']}
         if 'magpie_session' in result:
             metrics['magpie_session'] = result['magpie_session']
         return {'answer': result['content'].strip(), 'metrics': metrics}
@@ -158,7 +163,7 @@ def execute(job, task, route, dependencies):
             options = {"selection": selection} if selection else {}
             result = operations.dispatch(db, core.ROLES.get(route.get("role"), "custom"), prompt, job["project"],
                                          timeout=route["timeout"], **options)
-        metrics = {name: result[name] for name in ("usage", "requested_model", "actual_model", "record_id", "thread_id")}
+        metrics = {name: result.get(name) for name in ("usage", "requested_model", "requested_effort", "actual_model", "actual_effort", "rerouted", "record_id", "thread_id")}
         metrics["skills"] = fingerprints
         if not result["success"]:
             return {"fault": result["fault"] or "execution_failed", "metrics": metrics}
@@ -293,15 +298,8 @@ def priority(db, job, task, route, now):
     if provider == "tool":
         return (0, 0, key)
     rank = core.RANK[provider] * 0.25
-    role = route.get("role")
-    if role == "luna" and task["complexity"] > 1 and task["group"] not in {"documentation", "data"}:
-        rank += 0.25
-    if role in core.ROLES and role not in {"luna", "sol"}:
-        rank += 0.25 * max(1, tuple(core.ROLES).index(role) - 1)
-    custom = core.model_selection(route)
-    if custom:
-        rank += {"none": 0, "minimal": .05, "low": .1, "medium": .2, "high": .35,
-                 "xhigh": .5, "max": .6, "ultra": .75}[custom[1]]
+    if provider == 'codex':
+        rank += antos_models.rank_cost(task, route)
     score = None
     if job["features"]["memory"]:
         if task.get("skills"):
@@ -447,7 +445,11 @@ def tick(db, job_id, *, get_quota=None, executor=execute, now=None, simulation=F
             retry_after_reset = (provider == "codex" and job["policy"] != "single_window"
                                  and prior_attempts and (nightmare or len(prior_attempts) == 1)
                                  and all(item["fault"] == "quota" for item in prior_attempts))
-            if (prior_attempts and not retry_after_reset) or not core.permitted(job, task, route, attempts):
+            if not core.permitted(job, task, route, attempts):
+                if provider == 'codex' and job['mode'] == 'nightmare' and antos_models.costly(route) and not task.get('escalation_reason'):
+                    reasons.append('escalation_justification_required')
+                continue
+            if prior_attempts and not retry_after_reset:
                 continue
             reopen = antos_registry.cooldown(db, job["profile"], key, now) if not simulation else None
             if reopen:
@@ -522,6 +524,8 @@ def tick(db, job_id, *, get_quota=None, executor=execute, now=None, simulation=F
             estimate, estimate_source = core.quota_estimate(db, job, task, route, now) if route["provider"] == "codex" else (None, None)
             base = {"reserved_usd": reserved_usd, "quota_before": observed, "estimate_pp": estimate,
                     "estimate_week_pp": route.get("estimate_week_pp"), "estimate_source": estimate_source}
+            if route["provider"] == "codex":
+                base.update(antos_models.choice(task, route))
             if route.get("native"):
                 checkpoint = stage_checkpoint(job, attempts, "native") | {"marker": "ANTOS stage " + uuid.uuid4().hex}
                 base["native_before"] = checkpoint
@@ -604,6 +608,8 @@ def tick(db, job_id, *, get_quota=None, executor=execute, now=None, simulation=F
                             if not core.same_quota_window(base["quota_before"], after, name):
                                 base[f"rollover_{name}_reset"] = new_windows[i][1]
             metrics = base | result.get("metrics", {})
+            if route["provider"] == "codex":
+                metrics["result_verified"] = verified
             metrics |= antos_registry.observed_cost(metrics)
             with db:
                 if not simulation and route["provider"] != "tool":
@@ -824,7 +830,12 @@ def task_from_text(args):
         value = getattr(args, key)
         if value is not None:
             job[key] = value
-    route = {"provider": "codex", "role": "sol"}
+    group = args.group or ('implementation' if args.target or args.replace or args.patch_file else 'analysis')
+    default_role = 'sol' if group not in {'data', 'documentation', 'scout'} else ('luna' if args.complexity <= 1 else 'luna-medium')
+    route = {"provider": "codex", "role": args.role or default_role}
+    attributes = {"complexity": args.complexity, "group": group}
+    if args.escalation_reason:
+        attributes["escalation_reason"] = args.escalation_reason
     if args.model is not None or args.effort is not None:
         route.update(model=args.model, effort=args.effort)
     if args.estimate:
@@ -848,7 +859,7 @@ def task_from_text(args):
         if args.native_check_args:
             checks["commands"] = [json.loads(argv) for argv in args.native_check_args]
         item = {"id": "develop", "group": "implementation", "prompt": args.goal,
-                "native_checks": checks, "routes": [route | {"native": True}]}
+                "native_checks": checks, "routes": [route | {"native": True}]} | attributes
         return core.validate_job(job | {"session_id": args.session_id, "tasks": [item]})
     tasks = []
     last_at_path = {}
@@ -863,12 +874,12 @@ def task_from_text(args):
             preferred = {"provider": "tool", "operation": "replace"}
         same = path.casefold()
         tasks.append({"id": tid, "group": "implementation", "prompt": args.goal, "edit": edit,
-                      "depends_on": [last_at_path[same]] if same in last_at_path else [], "routes": [preferred]})
+                      "depends_on": [last_at_path[same]] if same in last_at_path else [], "routes": [preferred]} | attributes)
         last_at_path[same] = tid
     if not tasks:
         if args.expected is None:
             raise ValueError("Supply an exact answer or an approved target and acceptance fragment")
-        tasks.append({"id": "answer", "prompt": args.goal, "expected": args.expected, "routes": [route]})
+        tasks.append({"id": "answer", "prompt": args.goal, "expected": args.expected, "routes": [route]} | attributes)
     return core.validate_job(job | {"tasks": tasks})
 
 def approval_flags(command):
@@ -921,6 +932,10 @@ def cli():
     start.add_argument("--max-windows", type=int)
     start.add_argument("--model")
     start.add_argument("--effort")
+    start.add_argument("--role", choices=core.ROLES)
+    start.add_argument("--group", choices=sorted(core.GROUPS))
+    start.add_argument("--complexity", type=int, choices=range(4), default=1)
+    start.add_argument("--escalation-reason")
     start.add_argument('--acceptance',type=Path)
     start.add_argument('--evidence-root',type=Path)
     start.add_argument('--scope',type=Path)
@@ -955,6 +970,11 @@ def cli():
     discovery.add_argument("--url", required=True)
     discovery.add_argument("--limit", type=int, default=20)
     commands.add_parser("stats")
+    routing = commands.add_parser("routing")
+    routing.add_argument("--job")
+    routing.add_argument("--session")
+    routing.add_argument("--since", type=float, help="Include attempts at or after this UTC Unix timestamp")
+    routing.add_argument("--until", type=float, help="Include attempts before this UTC Unix timestamp")
     for name in ("tick", "show", "result", "pause", "cancel", "resume"):
         command = commands.add_parser(name)
         command.add_argument("job")
@@ -1001,11 +1021,18 @@ def cli():
             result['repository_graph'] = graph
         result['selected_research_tools'] = {task['id']:task['research_provider'] for task in job['tasks'] if 'research' in task}
         return result
+    install_marker = Path(__file__).resolve().parents[2] / '.antos-installing'
+    if install_marker.is_file():
+        raise RuntimeError('ANTOS installation or rollback is in progress')
+    if name == "routing" and not args.db.is_file():
+        return antos_routing_report.report(None)
     if name == "stats" and not args.db.is_file():
         return core.stats()
     with core.database(args.db) as db:
         if name == "stats":
             return core.stats(db)
+        if name == "routing":
+            return antos_routing_report.report(db, job=args.job, session=args.session, since=args.since, until=args.until)
         if name in {"submit", "submit-text"}:
             job = load_job(args.file, args.project) if name == "submit" else task_from_text(args)
             apply_approval(job, args)

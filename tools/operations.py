@@ -14,12 +14,7 @@ import tomllib
 
 import runtime
 
-MODELS = {
-    "gigachad_worker": ("gpt-6-luna", "low"),
-    "gigachad_engineer": ("gpt-6.2-sol", "medium"),
-    "gigachad_engineer_high": ("gpt-6.2-sol", "high"),
-    "gigachad_advisor": ("gpt-6.2-astra", "high"),
-}
+from antos_models import MODELS, costly
 
 def dispatch(db, role, prompt, root, kind="code", timeout=180, *, expected=None, selection=None):
     if (selection is None and role not in MODELS) or not prompt.strip() or len(prompt) > 50000:
@@ -37,13 +32,14 @@ def dispatch(db, role, prompt, root, kind="code", timeout=180, *, expected=None,
     answer = ""
     returncode = None
     fault = None
+    rerouted = False
     try:
         # Keep the user's authentication but exclude configured tools and remote base URLs.
         env = os.environ.copy()
         for name in ("OPENAI_BASE_URL", "OPENAI_API_BASE", "CODEX_OPENAI_BASE_URL", "CHATGPT_BASE_URL",
                      "NVIDIA_API_KEY", "OPENROUTER_API_KEY"):
             env.pop(name, None)
-        with tempfile.TemporaryDirectory(prefix="gigachad-cli-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="antos-cli-") as tmp:
             command = [
                 exe, "exec", "--ephemeral", "--ignore-user-config", "--json",
                 "--sandbox", "read-only", "--skip-git-repo-check", "-m", model,
@@ -83,9 +79,16 @@ def dispatch(db, role, prompt, root, kind="code", timeout=180, *, expected=None,
             if kind_name in ("error", "turn.failed"):
                 error = event.get("error")
                 message = event.get("message") or (error.get("message") if isinstance(error, dict) else "")
-                if isinstance(message, str) and any(marker in message.lower() for marker in ("usage limit", "rate limit", "429", "quota")):
-                    fault = "quota"
-        success = returncode == 0 and "turn.completed" in seen and bool(answer.strip())
+                if isinstance(message, str):
+                    lower = message.lower()
+                    if any(marker in lower for marker in ("usage limit", "rate limit", "429", "quota")):
+                        fault = "quota"
+                    elif any(marker in lower for marker in ("model not found", "model_not_found", "modelnotfound", "model is not supported", "unsupported model", "does not support this model")):
+                        fault = "model_unavailable"
+        rerouted = actual is not None and actual != model
+        if rerouted:
+            fault = 'model_rerouted'
+        success = returncode == 0 and "turn.completed" in seen and bool(answer.strip()) and not rerouted
     except subprocess.TimeoutExpired:
         fault = "timeout"
     except OSError:
@@ -102,7 +105,7 @@ def dispatch(db, role, prompt, root, kind="code", timeout=180, *, expected=None,
             cached_input_tokens=token(usage.get("cached_input_tokens")),
         )
     return {
-        "requested_model": model, "actual_model": actual, "thread_id": thread_id, "success": success, "answer": answer,
+        "requested_model": model, "requested_effort": effort, "actual_model": actual, "actual_effort": None, "rerouted": rerouted, "thread_id": thread_id, "success": success, "answer": answer,
         "returncode": returncode, "events": seen, "quota": None, "fault": fault,
         "record_id": record_id, "seconds": elapsed,
         "usage": {key: token(usage.get(key)) for key in ("input_tokens", "output_tokens", "cached_input_tokens")},
@@ -219,7 +222,7 @@ def dashboard(db, path):
     )
     template = """<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GigaChad usage</title>
+<title>ANTOS usage</title>
 <style>
 body{font:15px system-ui;margin:clamp(1rem,3vw,3rem);background:#f5f7fb;color:#14243a}
 main{max-width:90rem;margin:auto} h1{margin-bottom:.55rem} p{max-width:65ch}
@@ -227,7 +230,7 @@ input{display:block;width:min(34rem,100%);box-sizing:border-box;padding:.65rem;m
 section{overflow:auto;background:white;border:1px solid #d6dfea;border-radius:8px}
 table{width:100%;border-collapse:collapse;text-align:left}td,th{padding:.6rem;border-bottom:1px solid #d6dfea}
 thead{position:sticky;top:0;background:#e8eef8} tr[hidden]{display:none}
-</style><main><h1>GigaChad usage</h1>
+</style><main><h1>ANTOS usage</h1>
 <p>Recorded observations. Unknown metrics are excluded from totals. Subscription quota is separate.</p>
 <label for="filter">Filter by route, source or task</label><input id="filter" type="search" autocomplete="off">
 <p id="count" aria-live="polite"></p>
@@ -250,16 +253,6 @@ filter();
 """
     Path(path).write_text(template.replace("@HEAD@", head).replace("@ROWS@", rows), encoding="utf-8")
 
-def benchmark(db, roles):
-    results = []
-    for role in roles:
-        entry = dispatch(db, role, "Return only the integer result of 17 * 23.", None, "benchmark", expected="391")
-        results.append({"role": role, "passed": entry["success"] and entry["answer"].strip() == "391",
-                        "execution": entry["success"], "usage": entry["usage"]})
-        if entry["fault"] == "quota":
-            break
-    return results
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", type=Path, default=runtime.DEFAULT_DB)
@@ -269,9 +262,7 @@ def main():
     a.add_argument("--prompt-file", type=Path, required=True)
     a.add_argument("--kind", default="code")
     a.add_argument("--approve-call", action="store_true")
-    a = command.add_parser("benchmark")
-    a.add_argument("--roles", nargs="+", choices=MODELS, required=True)
-    a.add_argument("--approve-call", action="store_true")
+    a.add_argument("--escalation-reason")
     command.add_parser("dependencies").add_argument("root")
     command.add_parser("dashboard").add_argument("path")
     a = command.add_parser("quota")
@@ -280,8 +271,12 @@ def main():
     a.add_argument("--activity", action="store_true")
     command.add_parser("headroom")
     args = parser.parse_args()
-    if args.cmd in ("dispatch", "benchmark") and not args.approve_call:
-        parser.error("Explicit approval required for CLI model calls")
+    if args.cmd == "dispatch":
+        if not args.approve_call:
+            parser.error("Explicit approval required for CLI model calls")
+        model, effort = MODELS[args.role]
+        if costly({'model':model,'effort':effort}) and not (args.escalation_reason or '').strip():
+            parser.error("Give a reason for the expensive model route")
     if args.cmd == "dependencies":
         result = dependencies(args.root)
     elif args.cmd == "quota":
@@ -294,8 +289,6 @@ def main():
         with runtime.open_db(args.db) as db:
             if args.cmd == "dispatch":
                 result = dispatch(db, args.role, args.prompt_file.read_text(encoding="utf-8-sig"), None, args.kind)
-            elif args.cmd == "benchmark":
-                result = benchmark(db, args.roles)
             else:
                 dashboard(db, args.path)
                 result = {"path": args.path}

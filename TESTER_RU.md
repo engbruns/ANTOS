@@ -1,8 +1,8 @@
-# ANTOS 6.3.2 для независимого тестирования
+# ANTOS 6.3.3 для независимого тестирования
 
 Для Windows нужен Python 3.11+ и локальный Codex. Для проверки отложенного запуска нужен вход в Codex через подписку ChatGPT. Для проверки разработки в отдельной рабочей копии также нужен Git. Linux в этом выпуске не проверялся.
 
-1. Сверьте SHA-256 архива с файлом `ANTOS-v6.3.2-portable.zip.sha256`. Распакуйте в отдельную папку.
+1. Сверьте SHA-256 архива с файлом `ANTOS-v6.3.3-portable.zip.sha256`. Распакуйте в отдельную папку.
 2. Из папки комплекта запустите `Install.cmd --dry-run`. Проверьте список затрагиваемых файлов. Остановите активные задания ANTOS перед обновлением.
 3. Запустите `Install.cmd`. Установщик сверит контрольные суммы, запустит тесты и сохранит управляемые файлы профиля. Сетевые ключи устанавливаются отдельно по желанию.
 4. Откройте новый чат Codex. Начните с `$antos low`, `$antos medium`, `$antos high` или `$antos nightmare` и опишите задачу. Режим управляет делегированием. Основную модель чата выбирает сам Codex.
@@ -11,7 +11,7 @@
 
 ```powershell
 $profileDir = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
-$tools = Join-Path $profileDir 'gigachad-codex/tools'
+$tools = Join-Path $profileDir 'antos/tools'
 $python = (Get-Content (Join-Path $tools 'python-path.txt') -Raw).Trim()
 $antos = Join-Path $tools 'antos.py'
 & $python -B $antos benchmark

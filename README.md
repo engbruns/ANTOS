@@ -4,9 +4,9 @@
 
 [Русская версия](README.ru.md)
 
-ANTOS is an experimental, bio-inspired orchestration system for models, agents and software tools. Its registered-task controller runs a dependency graph, selects eligible executors under resource and permission constraints, and uses verified outcomes to inform subsequent routing. The Codex skill adds the operating policies to interactive sessions. [Architecture and algorithms](docs/architecture/overview.md)
+ANTOS is an experimental, bio-inspired orchestration system for models, agents and software tools. Its registered-task controller runs a dependency graph, selects eligible executors under resource and permission constraints, and uses verified outcomes to inform subsequent routing. The Codex skill applies the operating policy to interactive sessions, including explicit roles, models and reasoning effort for delegation. [Architecture and algorithms](docs/architecture/overview.md)
 
-**6.3.2** · [Release](https://github.com/engbruns/ANTOS/releases/tag/v6.3.2) · [Windows portable ZIP](https://github.com/engbruns/ANTOS/releases/download/v6.3.2/ANTOS-v6.3.2-portable.zip) · [SHA-256](https://github.com/engbruns/ANTOS/releases/download/v6.3.2/ANTOS-v6.3.2-portable.zip.sha256)
+**6.3.3** · [Release](https://github.com/engbruns/ANTOS/releases/tag/v6.3.3) · [Windows portable ZIP](https://github.com/engbruns/ANTOS/releases/download/v6.3.3/ANTOS-v6.3.3-portable.zip) · [SHA-256](https://github.com/engbruns/ANTOS/releases/download/v6.3.3/ANTOS-v6.3.3-portable.zip.sha256)
 
 ## Architecture
 
@@ -30,7 +30,7 @@ flowchart TD
 ```
 
 - **Routes.** Deterministic tools handle checks, hashing and other supported operations. A job may offer Luna for inexpensive work, Sol for implementation and integration, and Astra for narrowly scoped advice. `submit-text` generates Sol or a deterministic route by default. Explicit graphs can offer local runtimes or external executors with consent.
-- **Resources.** Admission checks availability, permissions, deadlines, the five-hour and weekly quota windows, and upper-bound estimates. Past verified outcomes and observed cost help rank permitted routes. Model IDs and the selected effort depend on the configured routes and available Codex models.
+- **Resources.** Admission checks availability, permissions, deadlines, the five-hour and weekly quota windows, and upper-bound estimates. Past verified outcomes, task suitability and observed cost rank permitted routes. Luna Medium covers bounded analysis. Higher-cost Codex routes require a reason in every mode. Model IDs and the selected effort depend on the configured routes and available Codex models.
 - **Task division.** A job supplies its dependency graph. Automatic division is currently implemented for a bounded deterministic sum. Functional group labels influence scheduling and history. Dynamic recruitment changes the concurrency target using task signals, dependencies and conflicting write scopes.
 - **Coordination and memory.** SQLite stores checkpoints and verified dependencies, the stigmergic coordination mechanism for registered work. Route feedback is reinforced and decays with age. The legacy engine has a separate SQLite context-retrieval path. Direct Codex chat activity follows the skill policy and has its own execution path. [Mechanisms and audit](docs/reports/implementation-audit.md)
 
@@ -72,7 +72,7 @@ The Windows CLI can resume an explicitly approved saved job. Codex Desktop requi
 
 ## Integrations
 
-| Component | Role in 6.3.2 |
+| Component | Role in 6.3.3 |
 | --- | --- |
 | Graphify | Local code-only AST and affected test selection when enabled. |
 | Unlazy | Pinned upstream parser, linter and checker for acceptance trees. |
