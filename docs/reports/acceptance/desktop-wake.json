@@ -1,0 +1,11 @@
+{
+  "job": "antos-632-publication-v2",
+  "automation_id": "antos",
+  "fired_at_utc": "2026-12-09T02:08:05.523Z",
+  "restored_checkpoint": "awaiting_independent_signature",
+  "rearmed_wake_utc": "2026-12-09T07:16:00.000Z",
+  "same_chat": true,
+  "controller_background_executor": false,
+  "provider_window_changed": true,
+  "local_evidence_sha256": "f3e3fef42fc673f0145f9dcde6ee82ee741bc193ea70f9930b8d0a5d0a0bcf3f"
+}

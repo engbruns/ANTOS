@@ -1,0 +1,129 @@
+{
+  "job": "antos-632-publication-v2",
+  "registry": "5d3a950ef0470a6fd681b3efebe539e3c82f43b41ca6b65f01e64a8e00a9228b",
+  "basis": "2f9c575521393e88ad8a18a6d744947da3d52b2db72d1b4c9619a75ea9356d98",
+  "reviewer": "publication-auditor",
+  "verdicts": {
+    "PUB01": {
+      "status": "PASS",
+      "finding": "Anonymous clone at 0f027df exposes the runtime, skills, integrations, tests, installer, and builder. All 89 release members matched Git source blobs in both main and the release tag.",
+      "artifacts": [
+        "418851b8c890b059e1ec66a96df2b045d9334e7c4e7d09b6fd068ce0b0d6dc41",
+        "c381dff84e4490e530ab07e2b57317dccaa1fa38d486b598b99ebf4b8dce816d"
+      ]
+    },
+    "PUB02": {
+      "status": "PASS",
+      "finding": "The 108-file tracked tree retains runtime-facing agents, skills, tools, test locations and original installer inputs. Developer docs, scripts and templates use separate meaningful locations.",
+      "artifacts": [
+        "418851b8c890b059e1ec66a96df2b045d9334e7c4e7d09b6fd068ce0b0d6dc41"
+      ]
+    },
+    "PUB03": {
+      "status": "PASS",
+      "finding": "Both public GitHub README articles answered HTTP 200, carry matching Mermaid blocks and 16 shared destinations, and have two Mermaid renderer containers each. Renderer evidence confirms the four diagrams. Feature claims match the restricted controller implementation.",
+      "artifacts": [
+        "418851b8c890b059e1ec66a96df2b045d9334e7c4e7d09b6fd068ce0b0d6dc41",
+        "c381dff84e4490e530ab07e2b57317dccaa1fa38d486b598b99ebf4b8dce816d"
+      ]
+    },
+    "PUB04": {
+      "status": "PASS",
+      "finding": "Architecture, setup, integration and research guides trace the controller, routing, group memory, quota accounting, recovery and trust boundaries to the source. The installed Windows procedure and clean-clone build match the actual entry points.",
+      "artifacts": [
+        "03e5a77fad6dc22c448983caeffea40407551f1d432428c90529f1c599e3afed",
+        "418851b8c890b059e1ec66a96df2b045d9334e7c4e7d09b6fd068ce0b0d6dc41"
+      ]
+    },
+    "PUB05": {
+      "status": "PASS",
+      "finding": "I inspected the integration inventory and passed its linked upstream and attribution URL checks. Bundled Unlazy has a separate upstream MIT notice and seven verified file hashes. Configured services and independently installed dependencies are described separately.",
+      "artifacts": [
+        "814dde2b76a6dd92d6eacbfa6608cdd6dee74391991aa2c213272c4e2109509b",
+        "c6d8d5110fc93a7ed307ef32a4e730850f773cbb2f2c5b5638d17101081380c7"
+      ]
+    },
+    "PUB06": {
+      "status": "PASS",
+      "finding": "Anonymous API and actual asset GETs confirmed the public v6.3.2 release, a 261143-byte ZIP and 92-byte checksum. SHA-256 and ZIP CRC matched. The annotated tag resolves to 5333050, and main ships the source tree.",
+      "artifacts": [
+        "1e0729a3c054299202b1727e8acafcf17b5f262d4f9a1d53391914475ac938b8",
+        "418851b8c890b059e1ec66a96df2b045d9334e7c4e7d09b6fd068ce0b0d6dc41"
+      ]
+    },
+    "PUB07": {
+      "status": "PASS",
+      "finding": "The owner directly selected Apache-2.0 before publication. The public LICENSE and both README license statements match that decision. MIT Unlazy keeps its own upstream notice and provenance.",
+      "artifacts": [
+        "814dde2b76a6dd92d6eacbfa6608cdd6dee74391991aa2c213272c4e2109509b",
+        "c381dff84e4490e530ab07e2b57317dccaa1fa38d486b598b99ebf4b8dce816d"
+      ]
+    },
+    "PUB08": {
+      "status": "PASS",
+      "finding": "Verified the prepublication scan evidence, and independently ran Gitleaks 8.30.1 over the public history, every one of nine checkout snapshots, and the downloaded portable assets with bounded archive decoding. All returned no findings. Runtime filename inspection also passed.",
+      "artifacts": [
+        "c381dff84e4490e530ab07e2b57317dccaa1fa38d486b598b99ebf4b8dce816d",
+        "cbde6d84badacb89c7f3a39f81441e97921e7a2496542f6c78dfeef00b8aa7ff"
+      ]
+    },
+    "PUB09": {
+      "status": "PASS",
+      "finding": "Rebuilt both assets byte-for-byte from the anonymous clone with CPython 3.12.7 and zlib 1.3.1. Independently confirmed archive integrity and dry-run. Full isolated apply and restore passed in GitHub CI and in the separately authorized Windows local run. My own restricted host could not create the fixture registry key.",
+      "artifacts": [
+        "1e0729a3c054299202b1727e8acafcf17b5f262d4f9a1d53391914475ac938b8",
+        "c381dff84e4490e530ab07e2b57317dccaa1fa38d486b598b99ebf4b8dce816d",
+        "cbde6d84badacb89c7f3a39f81441e97921e7a2496542f6c78dfeef00b8aa7ff"
+      ]
+    },
+    "PUB10": {
+      "status": "PASS",
+      "finding": "Public GitHub Actions run 48181135528 for 0f027df completed successfully in both jobs. The original tag CI failures are recorded. Current CI fixes did not change any original portable member or move the release tag.",
+      "artifacts": [
+        "cbde6d84badacb89c7f3a39f81441e97921e7a2496542f6c78dfeef00b8aa7ff"
+      ]
+    },
+    "PUB11": {
+      "status": "PASS",
+      "finding": "Independent implementation audit compares the code to the stated mechanisms, differentiates real, fixture and blocked checks, and records bounded decomposition, route declaration, adapter dependencies and the Gate trust boundary.",
+      "artifacts": [
+        "03e5a77fad6dc22c448983caeffea40407551f1d432428c90529f1c599e3afed"
+      ]
+    },
+    "PUB12": {
+      "status": "PASS",
+      "finding": "The research document maps biological inspiration to computational state and metrics, proposes testable hypotheses and matched baselines, and does not assert scientific novelty or measured resource savings.",
+      "artifacts": [
+        "09df48d449be73e5649c07a720a979e6b4ffab190b844337fe27ded465f5d98e"
+      ]
+    },
+    "PUB13": {
+      "status": "PASS",
+      "finding": "Independent public checks covered anonymous Git, published README rendering, 42 successful public URLs, release download and hash, portable reproduction, pinned upstream notices and successful Actions at the accepted source SHA.",
+      "artifacts": [
+        "1e0729a3c054299202b1727e8acafcf17b5f262d4f9a1d53391914475ac938b8",
+        "418851b8c890b059e1ec66a96df2b045d9334e7c4e7d09b6fd068ce0b0d6dc41",
+        "c381dff84e4490e530ab07e2b57317dccaa1fa38d486b598b99ebf4b8dce816d",
+        "cbde6d84badacb89c7f3a39f81441e97921e7a2496542f6c78dfeef00b8aa7ff"
+      ]
+    },
+    "PUB14": {
+      "status": "PASS",
+      "finding": "Desktop same-chat scheduler delivery at 05:08:05 MSK genuinely restored the registered task after the quota reset. App Server reported a new window and 0 percent used. I confirmed the new resetsAt again. It rearmed for 10:16 MSK with no parallel CLI executor. Unlazy and independent signing validated separately.",
+      "artifacts": [
+        "03e5a77fad6dc22c448983caeffea40407551f1d432428c90529f1c599e3afed",
+        "c381dff84e4490e530ab07e2b57317dccaa1fa38d486b598b99ebf4b8dce816d",
+        "f3e3fef42fc673f0145f9dcde6ee82ee741bc193ea70f9930b8d0a5d0a0bcf3f"
+      ]
+    },
+    "PUB15": {
+      "status": "PASS",
+      "finding": "Verified the published source, release, documentation, Actions and independent implementation audit links at the accepted revision. This separate public acceptance report identifies the exact checked commit and the validation boundaries.",
+      "artifacts": [
+        "03e5a77fad6dc22c448983caeffea40407551f1d432428c90529f1c599e3afed",
+        "418851b8c890b059e1ec66a96df2b045d9334e7c4e7d09b6fd068ce0b0d6dc41",
+        "cbde6d84badacb89c7f3a39f81441e97921e7a2496542f6c78dfeef00b8aa7ff"
+      ]
+    }
+  }
+}

@@ -7,3 +7,5 @@
 | Third-party products | [Versions, scope and license evidence](integrations/README.md) | [Матрица интеграций](../FUNCTIONAL_INTEGRATION_RU.md) |
 | Research | [Hypotheses and controlled comparisons](research/README.md) | [Описание проекта](../README.ru.md#исследования-и-ограничения) |
 | Independent audit | [Mechanism verification and known defects](reports/implementation-audit.md) | [Независимый аудит](reports/implementation-audit.md) |
+
+[Published release acceptance](reports/publication-audit.md) · [Signed verdicts](reports/acceptance/review.json) · [Public key](reports/acceptance/publication-auditor.pub) · [Desktop wake evidence](reports/acceptance/desktop-wake.json)
