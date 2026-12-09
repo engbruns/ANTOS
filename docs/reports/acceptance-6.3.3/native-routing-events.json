@@ -1,0 +1,39 @@
+{
+  "parent": {
+    "model": "gpt-6.2-sol",
+    "effort": "xhigh"
+  },
+  "children": [
+    {
+      "configured_model": "gpt-6-luna",
+      "configured_effort": "low",
+      "role": "antos_worker"
+    },
+    {
+      "configured_model": "gpt-6.2-sol",
+      "configured_effort": "medium",
+      "role": "antos_engineer"
+    }
+  ],
+  "reroutes": [],
+  "events": {
+    "thread/status/changed:": 8,
+    "turn/started:": 3,
+    "account/updated:": 1,
+    "item/started:userMessage": 1,
+    "item/completed:userMessage": 1,
+    "item/started:agentMessage": 4,
+    "item/agentMessage/delta:": 111,
+    "item/completed:agentMessage": 4,
+    "turn/moderationMetadata:": 7,
+    "item/started:subAgentActivity": 4,
+    "item/completed:subAgentActivity": 4,
+    "thread/tokenUsage/updated:": 7,
+    "account/rateLimits/updated:": 7,
+    "turn/completed:": 3,
+    "item/started:collabAgentToolCall": 2,
+    "item/completed:collabAgentToolCall": 2
+  },
+  "turn_status": "completed",
+  "reported_blocked": false
+}

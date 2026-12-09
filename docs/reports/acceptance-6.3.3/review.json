@@ -1,0 +1,169 @@
+{
+  "job": "antos-633-p0-routing",
+  "registry": "6de2751d085710bc23e7dd0aa6a5a6e27ea6263f9afe17c7cc7f86f7a47af21d",
+  "basis": "60cdada294cb4f91a0712aab8e4b11fee282fb17fad7ec3d32214e168fc36ebc",
+  "reviewer": "legacy-cleanup-auditor",
+  "verdicts": {
+    "LC01": {
+      "status": "PASS",
+      "finding": "Audited the verified 6.3.2 source and installed profile, current archive, released source, state and permission contracts. Read-only Windows process, Task Scheduler and startup inventory found no project runtime or startup entry on the reviewed host.",
+      "artifacts": [
+        "0d6f252f1e26d4783acbfec2f196d3ddecbe6bffaf4f7c17433753a3a56c77e9",
+        "eb1a4e46753dfbfd24136cf2ebaffc74136e6e08501502dcfb6e984494751281"
+      ]
+    },
+    "LC02": {
+      "status": "PASS",
+      "finding": "Canonical runtime, skills, registered agent profiles, configuration templates, environment options, manifest and package path use the established ANTOS name. The tracked source and portable validation pass. Project names in the isolated transition path stay inside its exception scope.",
+      "artifacts": [
+        "6d76b9f5b19a75625f15626a24ca309d962bfe36ebd8bcdca60b63db30ce7d0d",
+        "cfcfafbafdd9b164fbbf1224c5aa5455912d2a3af9f16bf68038e7290800899b"
+      ]
+    },
+    "LC03": {
+      "status": "PASS",
+      "finding": "Removed the superseded policy and duplicate engine path. Retained current controller, routing, telemetry, project context and provider adapters. The reviewed source tracks compatibility tests and upstream attribution separately.",
+      "artifacts": [
+        "196cd8d003651c63d92f87e09949329658d1f9d193381bc5850581d0273e2f09",
+        "62b7bdbe12f8c070aa97329505faf0a7890251077fb6a416f42828094e4924d5"
+      ]
+    },
+    "LC04": {
+      "status": "PASS",
+      "finding": "Independent instrumented clean install and restore passed from the extracted candidate. The released portable rebuilt byte-for-byte, and both public Windows CI runs passed their clean-profile install and restore step.",
+      "artifacts": [
+        "0e3faa5a09f981407e1446e0ab39acc5c6515aa9fc151ebbff9a2dae4aa881be",
+        "25e76dfb19a39dfae1d54695657c16bfc804affb2a77669a543379fca05a788f",
+        "72856823450c5071267ca5c6876d58dda5ee6d5d92373d893c6d05c1ca0149ea"
+      ]
+    },
+    "LC05": {
+      "status": "PASS",
+      "finding": "Independently installed the authentic 6.3.2 and 6.2 portable archives in disposable profiles and upgraded each. The 6.2 fixture used the historical ownership manifest format. The exact release also passed the Windows migration evidence.",
+      "artifacts": [
+        "25e76dfb19a39dfae1d54695657c16bfc804affb2a77669a543379fca05a788f",
+        "72856823450c5071267ca5c6876d58dda5ee6d5d92373d893c6d05c1ca0149ea"
+      ]
+    },
+    "LC06": {
+      "status": "PASS",
+      "finding": "Both databases, completed and pending states, routing statistics, permissions and provider settings, opt-in and local adapter profiles were preserved. An independent test migrated committed rows present only in an uncheckpointed WAL. A separate duplicate-startup fixture was rejected before writing Windows settings.",
+      "artifacts": [
+        "5c6fecd1ce05e63e2d24de97fe56f11374129b763c994b0c302deeff7cde93e6",
+        "72856823450c5071267ca5c6876d58dda5ee6d5d92373d893c6d05c1ca0149ea",
+        "ad2d0850dbaf6d98d1a440e08159f9b7ab1bffc7ea14953f10e1053bdd475e63"
+      ]
+    },
+    "LC07": {
+      "status": "PASS",
+      "finding": "Canonical LOW, MEDIUM, HIGH and NIGHTMARE policy is active in source. Independent focused regression completed 68 of 68, including NIGHTMARE, signed acceptance, upstream Unlazy and retained adapter paths. Fixture results are bounded separately from live provider routing evidence.",
+      "artifacts": [
+        "0e3faa5a09f981407e1446e0ab39acc5c6515aa9fc151ebbff9a2dae4aa881be",
+        "62b7bdbe12f8c070aa97329505faf0a7890251077fb6a416f42828094e4924d5",
+        "f4998bba8a90c75d62951750a98ec55f88ff35ec8eb622b29fbabf93787dd2c5"
+      ]
+    },
+    "LC08": {
+      "status": "PASS",
+      "finding": "Independent rollback retained progress recorded after upgrade. Malformed integration configuration refused restore without moving current or archived state. Full permitted Windows regression passed 123 tests. Initial independent general run encountered the expected HKCU fixture permissions restriction.",
+      "artifacts": [
+        "0e3faa5a09f981407e1446e0ab39acc5c6515aa9fc151ebbff9a2dae4aa881be",
+        "5c6fecd1ce05e63e2d24de97fe56f11374129b763c994b0c302deeff7cde93e6",
+        "72856823450c5071267ca5c6876d58dda5ee6d5d92373d893c6d05c1ca0149ea"
+      ]
+    },
+    "LC09": {
+      "status": "PASS",
+      "finding": "Anonymous public clone shows main and v6.3.3 at c4a99b1. Downloaded both assets, verified CRC and SHA-256, and reproduced both files from the cloned source. Branch and tag CI both completed successfully. The ZIP contains 92 files.",
+      "artifacts": [
+        "0e3faa5a09f981407e1446e0ab39acc5c6515aa9fc151ebbff9a2dae4aa881be",
+        "6d76b9f5b19a75625f15626a24ca309d962bfe36ebd8bcdca60b63db30ce7d0d",
+        "eb1a4e46753dfbfd24136cf2ebaffc74136e6e08501502dcfb6e984494751281"
+      ]
+    },
+    "LC10": {
+      "status": "PASS",
+      "finding": "Rechecked the working tree validator and built manifest, public bilingual documentation and known exception registry. Retained pre-release source history and scoped migration and test exceptions remain documented without active fallback to the previous runtime.",
+      "artifacts": [
+        "0e3faa5a09f981407e1446e0ab39acc5c6515aa9fc151ebbff9a2dae4aa881be",
+        "cfcfafbafdd9b164fbbf1224c5aa5455912d2a3af9f16bf68038e7290800899b",
+        "eb1a4e46753dfbfd24136cf2ebaffc74136e6e08501502dcfb6e984494751281"
+      ]
+    },
+    "P0-01": {
+      "status": "PASS",
+      "finding": "Anonymous event summary from persisted Desktop state records three observed default calls without explicit model or effort and three Sol xhigh children. Real isolation probes configured different child routes under Sol xhigh. CLI and App Server observations report different levels of configuration evidence.",
+      "artifacts": [
+        "62b7bdbe12f8c070aa97329505faf0a7890251077fb6a416f42828094e4924d5",
+        "6491dbd04dc409d1054350b84080e0a2b1ce8911d0296af17ef61d2f1c3e4070",
+        "937afc1101a38fbfe0b20d1e116d8350b5db53e85982d3e1aa24d5a92e600389"
+      ]
+    },
+    "P0-02": {
+      "status": "PASS",
+      "finding": "The actual model catalog supported the canonical role pairings, including Luna Medium, and package profiles agree with the shared mapping. Verified real execution was performed for selected roles, with truthful availability and telemetry scope.",
+      "artifacts": [
+        "5f5a260dd53acfbd9afe9893abddbdfeba04ba584aa7bdb844172a63511b568b",
+        "62b7bdbe12f8c070aa97329505faf0a7890251077fb6a416f42828094e4924d5",
+        "937afc1101a38fbfe0b20d1e116d8350b5db53e85982d3e1aa24d5a92e600389"
+      ]
+    },
+    "P0-03": {
+      "status": "PASS",
+      "finding": "Reviewed CLI and App Server explicit requests and reproduced refusal of inherited xhigh when a medium route was requested. The live unsupported Luna ultra route recorded confirmed_no_dispatch. App Server configuration and actual provider confirmation are handled separately.",
+      "artifacts": [
+        "937afc1101a38fbfe0b20d1e116d8350b5db53e85982d3e1aa24d5a92e600389",
+        "f4998bba8a90c75d62951750a98ec55f88ff35ec8eb622b29fbabf93787dd2c5"
+      ]
+    },
+    "P0-04": {
+      "status": "PASS",
+      "finding": "Independently checked the source-file search and provider key name membership locally with no value read and no new model or agent calls. Live NIGHTMARE evidence also shows its deterministic first step.",
+      "artifacts": [
+        "0629b0b394ba8653b1807e1192d1697532e603b37516741b9fee027feb885b62",
+        "c5992f3617062448a3dc03e2d9973977f0babd58baed73dc39ff909e0b7a229a",
+        "f4998bba8a90c75d62951750a98ec55f88ff35ec8eb622b29fbabf93787dd2c5"
+      ]
+    },
+    "P0-05": {
+      "status": "PASS",
+      "finding": "A live registered NIGHTMARE graph placed tool, Luna Low and Sol Medium underneath the unsupported-route test. Reviewed economical route ranking and the mandatory escalation reason, including the absence of any automatic escalation triggered by Gate or Unlazy.",
+      "artifacts": [
+        "18ace4205029f709d4b9b05374c5453f6c1f1979f91f87c446797b92da6a87f0",
+        "62b7bdbe12f8c070aa97329505faf0a7890251077fb6a416f42828094e4924d5",
+        "f4998bba8a90c75d62951750a98ec55f88ff35ec8eb622b29fbabf93787dd2c5"
+      ]
+    },
+    "P0-06": {
+      "status": "PASS",
+      "finding": "Examined event records, grouping and configured effort field. Requested and configured model/effort are distinct from provider-reported fields. A mismatched configured effort was detected before turn/start and did not imply an actual provider value. Reports use bounded metadata.",
+      "artifacts": [
+        "937afc1101a38fbfe0b20d1e116d8350b5db53e85982d3e1aa24d5a92e600389",
+        "aabaade86bc919496b931e3c3be7ca9041269715f9ffa60e6b1d9440dde03817",
+        "f4998bba8a90c75d62951750a98ec55f88ff35ec8eb622b29fbabf93787dd2c5"
+      ]
+    },
+    "P0-07": {
+      "status": "PASS",
+      "finding": "Reconciled all eleven observed cases with purpose-specific evidence: local checks, low-cost and standard model requests, complex real Sol High and Astra consultations, two native child configurations, persisted mixed graph and explicit unsupported-route refusal.",
+      "artifacts": [
+        "0629b0b394ba8653b1807e1192d1697532e603b37516741b9fee027feb885b62",
+        "18ace4205029f709d4b9b05374c5453f6c1f1979f91f87c446797b92da6a87f0",
+        "937afc1101a38fbfe0b20d1e116d8350b5db53e85982d3e1aa24d5a92e600389",
+        "aabaade86bc919496b931e3c3be7ca9041269715f9ffa60e6b1d9440dde03817",
+        "f4998bba8a90c75d62951750a98ec55f88ff35ec8eb622b29fbabf93787dd2c5"
+      ]
+    },
+    "P0-08": {
+      "status": "PASS",
+      "finding": "Independent reviewer inspected actual and simulated evidence separately, repeated controls and regressions, verified exact public release and CI, and documented missing provider-level identity and general efficiency evidence.",
+      "artifacts": [
+        "0e3faa5a09f981407e1446e0ab39acc5c6515aa9fc151ebbff9a2dae4aa881be",
+        "18ace4205029f709d4b9b05374c5453f6c1f1979f91f87c446797b92da6a87f0",
+        "6491dbd04dc409d1054350b84080e0a2b1ce8911d0296af17ef61d2f1c3e4070",
+        "937afc1101a38fbfe0b20d1e116d8350b5db53e85982d3e1aa24d5a92e600389",
+        "eb1a4e46753dfbfd24136cf2ebaffc74136e6e08501502dcfb6e984494751281"
+      ]
+    }
+  }
+}

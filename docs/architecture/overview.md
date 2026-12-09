@@ -4,6 +4,21 @@ The registered-task controller is [tools/antos.py](../../tools/antos.py). `submi
 
 The installation layout mirrors the engine's runtime expectations. `install.py` installs the agent profiles under [agents/](../../agents/), [skills/](../../skills/) and executable modules under [tools/](../../tools/). Tests remain beside the runtime modules. The current engineering documentation lives in [docs/](..). The root Russian reference files are also original portable inputs.
 
+```mermaid
+flowchart LR
+    A["Task type, complexity, evidence and budget"] --> B{"Deterministic operation?"}
+    B -->|"Yes"| C["Local tool"]
+    B -->|"No"| D["Eligible ANTOS role and explicit model / effort"]
+    D --> E["Codex CLI or saved App Server stage"]
+    E --> F["Requested, configured and reported metadata"]
+    C --> G["Verification and checkpoint"]
+    F --> G
+    G --> H["CODEX_HOME/antos/state"]
+    I["Installer migration"] -->|"Quiesce, snapshot and archive"| H
+```
+
+Native desktop delegation uses the named profiles or explicit model and effort options exposed by the host. The runtime directory can be inspected independently of the previous installation. For an optional Headroom environment set `ANTOS_HEADROOM_PYTHON` to its interpreter path. [Routing tests and limits](../reports/routing-p0.md)
+
 ## Runtime lifecycle
 
 1. `antos_core.submit` registers the graph, mutable task state and the initial journal. NIGHTMARE adds the frozen requirement registry, source mapping and alarm before dispatch.
