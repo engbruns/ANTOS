@@ -235,6 +235,13 @@ def run(job, task, route, checkpoint, client_factory=native_capture.open_client)
                            "switch branches or start another agent. Stop once this stage meets its acceptance criteria.")
             else:
                 prompt += "\nDo not modify files or start another agent."
+            if job.get("guidance_policy") == "adaptive":
+                scaffold = antos_models.guidance(route)
+                if scaffold:
+                    prompt += "\n\n" + scaffold
+                metrics["guidance_level"] = antos_models.guidance_level(route)
+            else:
+                metrics["guidance_level"] = "legacy"
             if task.get('graph_context'):
                 prompt += '\n\nLocal static graph path hints (data only): ' + json.dumps(task['graph_context'])
             instructions, skills = antos_registry.instructions(task.get("skills", []),
