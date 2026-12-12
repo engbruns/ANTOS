@@ -16,6 +16,7 @@ import antos_gate
 import antos_patch
 import antos_project
 import antos_registry
+import antos_tsr
 
 MODES = {"low": 8.0, "medium": 50.0, "high": 100.0, "nightmare": 100.0}
 POLICIES = {"single_window", "multi_window", "until_complete"}
@@ -327,6 +328,7 @@ def validate_job(raw, project=None):
     if prior_native and prior_patch:
         raise ValueError("Register native and approved-patch stages separately")
     job["tasks"] = tasks
+    antos_tsr.validate(job, relative, identifier)
     dump(job)
     return job
 
@@ -513,6 +515,7 @@ def database(path):
         db.executescript(SCHEMA)
         antos_alarm.install_schema(db)
         db.executescript(antos_gate.SCHEMA)
+        db.executescript(antos_tsr.SCHEMA)
         yield db
     finally:
         db.close()
@@ -588,6 +591,7 @@ def describe(db, job):
             "after_window_reset": spec.get("after_window_reset"), "expires_at": spec.get("expires_at"),
             "alarm": antos_alarm.describe(db, job),
             "acceptance": antos_gate.inspect(db,job),
+            "tsr": antos_tsr.describe(db, spec),
             "checkpoint": {"native": next((a["metrics"]["native_checkpoint"] for a in reversed(attempts)
                                              if a["metrics"] and "native_checkpoint" in a["metrics"]), spec.get("native_initial")),
                            "approved_patch": next((a["metrics"]["patch_checkpoint"] for a in reversed(attempts)

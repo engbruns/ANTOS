@@ -10,9 +10,9 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "6.3.3"
+VERSION = "6.4.0"
 MANIFEST = "SHA256SUMS.json"
-RELEASE_TIMESTAMP = (2026, 12, 9, 0, 0, 0)
+RELEASE_TIMESTAMP = (2026, 12, 12, 0, 0, 0)
 NAMESPACES = {"agents", "skills", "tools"}
 ROOT_FILES = {
     "AGENTS.fragment.md", "ANTOS.md", "ARCHITECTURE.md", "CHANGELOG.md",

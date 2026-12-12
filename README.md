@@ -6,7 +6,7 @@
 
 ANTOS is an experimental, bio-inspired orchestration system for models, agents and software tools. Its registered-task controller runs a dependency graph, selects eligible executors under resource and permission constraints, and uses verified outcomes to inform subsequent routing. The Codex skill applies the operating policy to interactive sessions, including explicit roles, models and reasoning effort for delegation. [Architecture and algorithms](docs/architecture/overview.md)
 
-**6.3.3** · [Release](https://github.com/engbruns/ANTOS/releases/tag/v6.3.3) · [Windows portable ZIP](https://github.com/engbruns/ANTOS/releases/download/v6.3.3/ANTOS-v6.3.3-portable.zip) · [SHA-256](https://github.com/engbruns/ANTOS/releases/download/v6.3.3/ANTOS-v6.3.3-portable.zip.sha256)
+**Latest stable release: 6.3.3** · [Release](https://github.com/engbruns/ANTOS/releases/tag/v6.3.3) · [Windows portable ZIP](https://github.com/engbruns/ANTOS/releases/download/v6.3.3/ANTOS-v6.3.3-portable.zip) · [SHA-256](https://github.com/engbruns/ANTOS/releases/download/v6.3.3/ANTOS-v6.3.3-portable.zip.sha256)
 
 ## Architecture
 
@@ -99,3 +99,7 @@ From a clone, use `python -B -m unittest discover -s tools -p 'test_*.py'` and `
 ANTOS tests computational analogues of division of labour, functional groups, threshold recruitment, stigmergic signals, collective memory, pheromone reinforcement and evaporation, and state switching. Efficiency and generalisation are research hypotheses. Three-role live selection, external generation and quota restart must be evaluated separately from offline regressions. [Research methodology](docs/research/README.md) · [Implementation audit](docs/reports/implementation-audit.md) · [Security](SECURITY.md)
 
 ANTOS source is licensed under [Apache 2.0](LICENSE). Bundled upstream files retain their [original license](tools/unlazy/LICENSE.txt).
+
+## Experimental development (6.4.0 candidate)
+
+New registered jobs support catalog-resolved GPT-6 model families rather than a mandatory newest version, with pinned roles retained as a compatibility policy. Optional guidance is matched to executor capabilities without changing permissions or acceptance. The opt-in [task–space–route prototype](docs/research/tsr.md) tests typed inter-process reads, duty leases and verified workflow recipes. Freehand is an architectural inspiration only, not a runtime dependency. These are development changes; the release links above still refer to the unchanged 6.3.3 package.

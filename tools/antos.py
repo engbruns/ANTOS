@@ -28,6 +28,7 @@ import antos_patch
 import antos_project
 import antos_graph
 import antos_registry
+import antos_tsr
 import antos_routing_report
 import gateway
 import headroom_adapter
@@ -253,6 +254,8 @@ def status(db, job, state, reason=None, next_check=None, now=None):
             db.execute("DELETE FROM wait_backoff WHERE job=?", (job,))
         if next_check is not None:
             next_check = min(next_check, json.loads(previous["spec"]).get("expires_at", float("inf")))
+        if state in core.TERMINAL:
+            antos_tsr.finish(db, spec, state, time.time() if now is None else now)
         db.execute("UPDATE jobs SET status=?,reason=?,next_check=? WHERE id=?", (state, reason, next_check, job))
         if state in core.TERMINAL:
             antos_alarm.close_in_transaction(db, job, time.time() if now is None else now, reason or state)
@@ -457,7 +460,10 @@ def tick(db, job_id, *, get_quota=None, executor=execute, now=None, simulation=F
             reasons.append("model_family_unavailable")
             return None
 
-    for task in antos_graph.ordered(job["tasks"]):
+    with db:
+        antos_tsr.refresh_leases(db, job, now)
+        ordered = antos_tsr.order_tasks(db, job, antos_graph.ordered(job["tasks"]), accepted, now)
+    for task in ordered:
         tid = task["id"]
         if len(batch) >= capacity:
             break
@@ -471,7 +477,13 @@ def tick(db, job_id, *, get_quota=None, executor=execute, now=None, simulation=F
         if writes and not job.get("project_write_approved"):
             reasons.append("project_write_approval_required")
             continue
-        routes = sorted(task["routes"], key=lambda route: priority(db, job, task, route, now))
+        preferred, bonus = antos_tsr.preferred_route(db, job, task, now)
+        def route_priority(route):
+            rank = priority(db, job, task, route, now)
+            if job["features"]["recruitment"] and core.route_key(route) == preferred:
+                return (rank[0] - bonus, *rank[1:])
+            return rank
+        routes = sorted(task["routes"], key=route_priority)
         for route in routes:
             key = core.route_key(route)
             provider = route["provider"]
@@ -565,6 +577,10 @@ def tick(db, job_id, *, get_quota=None, executor=execute, now=None, simulation=F
                       {"available": len(batch)}, now)
         core.emit(db, job_id, "RECRUITMENT", {"count": len(batch)}, now)
         for task, route, upper, ends, week_ends, observed, reserved_usd in batch:
+            preferred, bonus = antos_tsr.preferred_route(db, job, task, now)
+            if bonus and job["features"]["recruitment"] and preferred == core.route_key(route):
+                antos_tsr.emit(db, job, now, "TSR_N_TO_T_ROUTE", {"task":task["id"], "route":preferred, "bonus":bonus})
+            antos_tsr.claim(db, job, task, route, now)
             estimate, estimate_source = core.quota_estimate(db, job, task, route, now) if route["provider"] == "codex" else (None, None)
             base = {"reserved_usd": reserved_usd, "quota_before": observed, "estimate_pp": estimate,
                     "estimate_week_pp": route.get("estimate_week_pp"), "estimate_source": estimate_source}
@@ -672,6 +688,7 @@ def tick(db, job_id, *, get_quota=None, executor=execute, now=None, simulation=F
                                (job["profile"], core.cohort(task, route), now, delta["hours"], f"{job_id}:{attempt}"))
                 core.emit(db, job_id, "VERIFICATION", {"task": task["id"], "verified": verified, "fault": fault}, now)
                 core.emit(db, job_id, "CHECKPOINTING", {"task": task["id"], "saved": done}, now)
+                antos_tsr.refresh_leases(db, job, now)
     unfinished = db.execute("SELECT COUNT(*) FROM tasks WHERE job=? AND status!='done'", (job_id,)).fetchone()[0]
     if not unfinished:
         status(db, job_id, "completed", now=now)
