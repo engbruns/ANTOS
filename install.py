@@ -16,7 +16,7 @@ from pathlib import Path
 SOURCE = Path(__file__).resolve().parent
 from tools import antos_migration as migration
 
-VERSION = "6.3.3"
+VERSION = "6.4.0"
 BEGIN = "<!-- antos:begin -->"
 END = "<!-- antos:end -->"
 DOCUMENTS = ("START.md", "INSTALL.md", "ANTOS.md", "ARCHITECTURE.md", "INTEGRATIONS.md", "CHANGELOG.md", "TESTER_RU.md", "FUNCTIONAL_INTEGRATION_RU.md")

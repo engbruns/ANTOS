@@ -12,7 +12,7 @@ def report(db, *, job=None, session=None, since=None, until=None):
                          (job, job, since, since, until, until))
     aggregates = {}
     fields = ('selected_role','requested_model','requested_effort','configured_model','configured_effort','actual_model',
-              'actual_effort','selection_inherited','selection_reason','escalation_basis','rerouted',
+              'actual_effort','selection_inherited','selection_reason','model_family','guidance_level','escalation_basis','rerouted',
               'result_verified','thread_id','turn_id','usage','estimate_pp','estimate_week_pp','observed_cost_usd')
     attempts = []
     for row in records:

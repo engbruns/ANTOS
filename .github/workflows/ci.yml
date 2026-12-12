@@ -44,8 +44,8 @@ jobs:
         shell: pwsh
         run: |
           $isolated = Join-Path $env:TEMP 'antos-install-smoke'
-          Expand-Archive -LiteralPath 'dist/ANTOS-v6.3.3-portable.zip' -DestinationPath $isolated
-          $installer = Join-Path $isolated 'ANTOS-v6.3.3/install.py'
+          Expand-Archive -LiteralPath 'dist/ANTOS-v6.4.0-portable.zip' -DestinationPath $isolated
+          $installer = Join-Path $isolated 'ANTOS-v6.4.0/install.py'
           $homeDir = Join-Path $isolated 'tester'
           $codexDir = Join-Path $homeDir '.codex'
           python -B $installer --user-home $homeDir --codex-home $codexDir --dry-run

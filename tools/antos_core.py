@@ -16,6 +16,7 @@ import antos_gate
 import antos_patch
 import antos_project
 import antos_registry
+import antos_tsr
 
 MODES = {"low": 8.0, "medium": 50.0, "high": 100.0, "nightmare": 100.0}
 POLICIES = {"single_window", "multi_window", "until_complete"}
@@ -112,6 +113,12 @@ def validate_job(raw, project=None):
     if not isinstance(flags, dict) or set(flags) - DEFAULT_FEATURES.keys() or any(type(v) is not bool for v in flags.values()):
         raise ValueError("Invalid feature switches")
     job["features"] = DEFAULT_FEATURES | flags
+    job["model_policy"] = job.get("model_policy", "family")
+    if job["model_policy"] not in ("family", "pinned"):
+        raise ValueError("Choose family or pinned model policy")
+    job["guidance_policy"] = job.get("guidance_policy", "adaptive")
+    if job["guidance_policy"] not in ("adaptive", "legacy"):
+        raise ValueError("Choose adaptive or legacy guidance policy")
     # The ablation switch is usable for simulation only; live quota gates cannot be disabled.
     job["project"] = str(Path(project or job.get("project", ".")).resolve(strict=True))
     if not Path(job["project"]).is_dir():
@@ -221,6 +228,10 @@ def validate_job(raw, project=None):
         for route in routes:
             if not isinstance(route, dict) or route.get("provider") not in PROVIDERS:
                 raise ValueError("Unsupported executor")
+            # Resolved IDs and selection evidence are generated only by the controller.
+            for field in ("_resolved_model", "_resolved_effort", "_resolution_basis"):
+                if field in route:
+                    raise ValueError("Runtime model resolution fields cannot be supplied by a job")
             provider = route["provider"]
             if "edit" in task and (provider not in {"tool", "codex"}
                                    or provider == "tool" and (route.get("operation") != "replace" or not task["edit"].get("replace"))
@@ -283,7 +294,7 @@ def validate_job(raw, project=None):
                 raise ValueError("A native stage needs one explicit internal route and acceptance checks")
             job["session_id"] = antos_native.session_id(job.get("session_id"))
             task["native_checks"] = antos_native.validate_checklist(task, relative, SECRET)
-            if antos_native.access(task)=="workspace-write" and antos_models.selection(native[0])[0] != "gpt-6.2-sol":
+            if antos_native.access(task)=="workspace-write" and antos_models.family(antos_models.selection(native[0])[0]) != "sol":
                 raise ValueError("Native worktree edits require a Sol implementation route")
             if task["classification"] != "private":
                 raise ValueError("Native development context must remain internal to Codex")
@@ -317,6 +328,7 @@ def validate_job(raw, project=None):
     if prior_native and prior_patch:
         raise ValueError("Register native and approved-patch stages separately")
     job["tasks"] = tasks
+    antos_tsr.validate(job, relative, identifier)
     dump(job)
     return job
 
@@ -503,6 +515,7 @@ def database(path):
         db.executescript(SCHEMA)
         antos_alarm.install_schema(db)
         db.executescript(antos_gate.SCHEMA)
+        db.executescript(antos_tsr.SCHEMA)
         yield db
     finally:
         db.close()
@@ -570,6 +583,8 @@ def describe(db, job):
     }
     return {**{key: row[key] for key in ("id","status","reason","next_check","created")},
             "mode": spec["mode"], "policy": spec["policy"], "auto_resume": bool(spec.get("auto_resume")),
+            "model_policy": spec.get("model_policy", "pinned"),
+            "guidance_policy": spec.get("guidance_policy", "legacy"),
             "graph": dependencies, "groups": {t["id"]: t["group"] for t in spec["tasks"]}, "graph_revision": spec.get("graph_revision", 0),
             "project": spec["project"], "session_id": spec.get("session_id"),
             "resume_backend": "app-server" if spec.get("native_initial") else "local",
@@ -578,6 +593,7 @@ def describe(db, job):
             "after_window_reset": spec.get("after_window_reset"), "expires_at": spec.get("expires_at"),
             "alarm": antos_alarm.describe(db, job),
             "acceptance": antos_gate.inspect(db,job),
+            "tsr": antos_tsr.describe(db, spec),
             "checkpoint": {"native": next((a["metrics"]["native_checkpoint"] for a in reversed(attempts)
                                              if a["metrics"] and "native_checkpoint" in a["metrics"]), spec.get("native_initial")),
                            "approved_patch": next((a["metrics"]["patch_checkpoint"] for a in reversed(attempts)
@@ -668,7 +684,7 @@ def reputation(db, profile, route, group, now):
         return None
     return (1 + sum(w*row["reward"] for w, row in zip(weights, outcomes))) / (2+sum(weights))
 
-def reinforce(db, job, task, route, verified, now, seconds=None, metrics=None):
+def reinforce(db, job, task, route, verified, now, seconds=None, metrics=None, *, selected_route=None):
     if verified is None:
         return
     timely = 1.0 if seconds is None else 0.9 + 0.1 / (1 + seconds / 30)
@@ -683,16 +699,36 @@ def reinforce(db, job, task, route, verified, now, seconds=None, metrics=None):
     if route.startswith(('nvidia:', 'openrouter:', 'magpie:')):
         cash_penalty = 0.1 if usd is None else min(0.25, usd / 4)
     reward = max(0, timely - usage_penalty - cash_penalty) if verified else 0
-    key = hashlib.sha256(dump([job["id"],task["id"],route]).encode()).hexdigest()
-    for dimension in (task["group"], task["group"] + ":" + "+".join(task["skills"])) if task.get("skills") else (task["group"],):
-        evidence = hashlib.sha256((key + dimension).encode()).hexdigest()
-        db.execute("INSERT OR IGNORE INTO outcomes VALUES (?,?,?,?,?,?)",
-                   (job["profile"],route,dimension,evidence,now,reward))
+    keys = [route]
+    if selected_route and "_resolved_model" in selected_route and not (metrics or {}).get("confirmed_no_dispatch"):
+        # A configured ID is not a confirmed server ID. If the provider reports
+        # a different ID or effort, never reinforce the requested version.
+        model, effort = antos_models.selection(selected_route)
+        observed = metrics or {}
+        if (observed.get("actual_model") in (None, model)
+                and observed.get("actual_effort") in (None, effort)
+                and not observed.get("rerouted")):
+            keys.append(antos_models.variant_key(selected_route))
+    for route_id in keys:
+        route_reward = reward
+        # Prefer observed exclusive account consumption over token-count proxies
+        # for version-level learning when the scheduler has measured it.
+        exclusive = (metrics or {}).get("exclusive_account_delta_pp") or {}
+        hours = exclusive.get("hours")
+        if (route_id.startswith("codex:version:") and verified and
+                type(hours) in (int, float) and math.isfinite(hours) and hours >= 0):
+            route_reward = max(0., timely - min(.3, hours / 25) - cash_penalty)
+        key = hashlib.sha256(dump([job["id"],task["id"],route_id]).encode()).hexdigest()
+        for dimension in (task["group"], task["group"] + ":" + "+".join(task["skills"])) if task.get("skills") else (task["group"],):
+            evidence = hashlib.sha256((key + dimension).encode()).hexdigest()
+            db.execute("INSERT OR IGNORE INTO outcomes VALUES (?,?,?,?,?,?)",
+                       (job["profile"],route_id,dimension,evidence,now,route_reward))
 
 def cohort(task, route):
     prompt_length = len(task.get("prompt", ""))
     size = "file" if "file" in task else "short" if prompt_length <= 1000 else "long"
-    return dump(["6.1-hours", route_key(route), task["group"], task["complexity"], size, bool(task["depends_on"])])
+    key = antos_models.variant_key(route) if "_resolved_model" in route else route_key(route)
+    return dump(["6.1-hours", key, task["group"], task["complexity"], size, bool(task["depends_on"])])
 
 def same_quota_window(before, after, name):
     try:

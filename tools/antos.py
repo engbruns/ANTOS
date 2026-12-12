@@ -28,6 +28,7 @@ import antos_patch
 import antos_project
 import antos_graph
 import antos_registry
+import antos_tsr
 import antos_routing_report
 import gateway
 import headroom_adapter
@@ -81,13 +82,16 @@ def user_provider_key(name):
 
 def execute(job, task, route, dependencies):
     provider = route["provider"]
-    if provider == 'codex' and 'model' in route:
+    if provider == 'codex' and ('model' in route or
+                                job.get('model_policy') == 'family' and '_resolved_model' not in route):
         try:
             available = native_capture.model_catalog()
         except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
             return {'fault':'model_catalog_unavailable','metrics':{'confirmed_no_dispatch':True}}
-        if route['effort'] not in available.get(route['model'], ()):
-            return {'fault':'model_unavailable','metrics':{'confirmed_no_dispatch':True}}
+        try:
+            route = antos_models.resolve_route(route, available)
+        except ValueError as error:
+            return {'fault':str(error),'metrics':{'confirmed_no_dispatch':True}}
     if route.get("native"):
         with workspace_lock(job):
             return antos_native.run(job, task, route, task["_native_before"])
@@ -128,6 +132,10 @@ def execute(job, task, route, dependencies):
             metrics['magpie_session'] = result['magpie_session']
         return {'answer': result['content'].strip(), 'metrics': metrics}
     prompt = task.get("prompt", "")
+    if job.get("guidance_policy") == "adaptive":
+        scaffold = antos_models.guidance(route)
+        if scaffold:
+            prompt += "\n\n" + scaffold
     original_hash = None
     if edit:
         _, data = antos_project.snapshot(job, edit)
@@ -159,12 +167,14 @@ def execute(job, task, route, dependencies):
         if skills:
             prompt += "\n\n<approved_local_skills>\n" + skills + "\n</approved_local_skills>"
         with closing(runtime.connect(runtime.DEFAULT_DB)) as db:
-            selection = core.model_selection(route)
+            selection = antos_models.selection(route) if "_resolved_model" in route else core.model_selection(route)
             options = {"selection": selection} if selection else {}
             result = operations.dispatch(db, core.ROLES.get(route.get("role"), "custom"), prompt, job["project"],
                                          timeout=route["timeout"], **options)
         metrics = {name: result.get(name) for name in ("usage", "requested_model", "requested_effort", "actual_model", "actual_effort", "rerouted", "record_id", "thread_id")}
         metrics["skills"] = fingerprints
+        metrics["guidance_level"] = (antos_models.guidance_level(route)
+                                     if job.get("guidance_policy") == "adaptive" else "legacy")
         if not result["success"]:
             return {"fault": result["fault"] or "execution_failed", "metrics": metrics}
         answer = result["answer"].strip()
@@ -244,6 +254,8 @@ def status(db, job, state, reason=None, next_check=None, now=None):
             db.execute("DELETE FROM wait_backoff WHERE job=?", (job,))
         if next_check is not None:
             next_check = min(next_check, json.loads(previous["spec"]).get("expires_at", float("inf")))
+        if state in core.TERMINAL:
+            antos_tsr.finish(db, spec, state, time.time() if now is None else now)
         db.execute("UPDATE jobs SET status=?,reason=?,next_check=? WHERE id=?", (state, reason, next_check, job))
         if state in core.TERMINAL:
             antos_alarm.close_in_transaction(db, job, time.time() if now is None else now, reason or state)
@@ -423,7 +435,35 @@ def tick(db, job_id, *, get_quota=None, executor=execute, now=None, simulation=F
     capacity = job["parallel"] if job["features"]["recruitment"] and job["features"]["decomposition"] else 1
     history = db.execute("SELECT detail FROM events WHERE job=? AND state='RECRUITMENT' ORDER BY id DESC LIMIT 1", (job_id,)).fetchone()
     previously_parallel = bool(history and json.loads(history["detail"]).get("count", 1) > 1)
-    for task in antos_graph.ordered(job["tasks"]):
+    available_models = None
+    catalog_failed = False
+
+    def resolve_live(task, route):
+        nonlocal available_models, catalog_failed
+        if not (executor is execute and not simulation and job.get("model_policy") == "family"
+                and route["provider"] == "codex" and "model" not in route):
+            return route
+        if available_models is None and not catalog_failed:
+            try:
+                available_models = native_capture.model_catalog()
+            except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
+                catalog_failed = True
+        if catalog_failed:
+            reasons.append("model_catalog_unavailable")
+            return None
+        try:
+            score = (lambda model, effort: core.reputation(
+                db, job["profile"], antos_models.variant_key(route, model, effort), task["group"], now))
+            return antos_models.resolve_route(route, available_models,
+                                              score if job["features"]["memory"] else None)
+        except ValueError:
+            reasons.append("model_family_unavailable")
+            return None
+
+    with db:
+        antos_tsr.refresh_leases(db, job, now)
+        ordered = antos_tsr.order_tasks(db, job, antos_graph.ordered(job["tasks"]), accepted, now)
+    for task in ordered:
         tid = task["id"]
         if len(batch) >= capacity:
             break
@@ -437,7 +477,13 @@ def tick(db, job_id, *, get_quota=None, executor=execute, now=None, simulation=F
         if writes and not job.get("project_write_approved"):
             reasons.append("project_write_approval_required")
             continue
-        routes = sorted(task["routes"], key=lambda route: priority(db, job, task, route, now))
+        preferred, bonus = antos_tsr.preferred_route(db, job, task, now)
+        def route_priority(route):
+            rank = priority(db, job, task, route, now)
+            if job["features"]["recruitment"] and core.route_key(route) == preferred:
+                return (rank[0] - bonus, *rank[1:])
+            return rank
+        routes = sorted(task["routes"], key=route_priority)
         for route in routes:
             key = core.route_key(route)
             provider = route["provider"]
@@ -467,6 +513,12 @@ def tick(db, job_id, *, get_quota=None, executor=execute, now=None, simulation=F
                 if not job.get("codex_approved"):
                     reasons.append("codex_approval_required")
                     continue
+                # If no declared reserve exists, only a resolved version's
+                # history may supply a forecast. Otherwise resolve after quota admission.
+                if "estimate_pp" not in route:
+                    route = resolve_live(task, route)
+                    if route is None:
+                        continue
                 estimate, estimate_source = core.quota_estimate(db, job, task, route, now)
                 upper = estimate[1] if estimate is not None else None
                 weekly_estimate = route.get("estimate_week_pp")
@@ -491,6 +543,10 @@ def tick(db, job_id, *, get_quota=None, executor=execute, now=None, simulation=F
                         reset = snapshot["hours"]["resetsAt"]
                         waiting = (reset + job.get("reset_grace_seconds", 0), "codex_reported_quota")
                         defer = min(defer, waiting) if defer else waiting
+                        continue
+                if "_resolved_model" not in route:
+                    route = resolve_live(task, route)
+                    if route is None:
                         continue
             elif provider in core.EXTERNAL:
                 reserved_usd = route["max_cost_usd"]
@@ -521,11 +577,18 @@ def tick(db, job_id, *, get_quota=None, executor=execute, now=None, simulation=F
                       {"available": len(batch)}, now)
         core.emit(db, job_id, "RECRUITMENT", {"count": len(batch)}, now)
         for task, route, upper, ends, week_ends, observed, reserved_usd in batch:
+            preferred, bonus = antos_tsr.preferred_route(db, job, task, now)
+            if bonus and job["features"]["recruitment"] and preferred == core.route_key(route):
+                antos_tsr.emit(db, job, now, "TSR_N_TO_T_ROUTE", {"task":task["id"], "route":preferred, "bonus":bonus})
+            antos_tsr.claim(db, job, task, route, now)
             estimate, estimate_source = core.quota_estimate(db, job, task, route, now) if route["provider"] == "codex" else (None, None)
             base = {"reserved_usd": reserved_usd, "quota_before": observed, "estimate_pp": estimate,
                     "estimate_week_pp": route.get("estimate_week_pp"), "estimate_source": estimate_source}
             if route["provider"] == "codex":
                 base.update(antos_models.choice(task, route))
+            if route["provider"] == "codex" or route["provider"] in core.LOCAL:
+                base["guidance_level"] = (antos_models.guidance_level(route)
+                                          if job.get("guidance_policy") == "adaptive" else "legacy")
             if route.get("native"):
                 checkpoint = stage_checkpoint(job, attempts, "native") | {"marker": "ANTOS stage " + uuid.uuid4().hex}
                 base["native_before"] = checkpoint
@@ -621,12 +684,14 @@ def tick(db, job_id, *, get_quota=None, executor=execute, now=None, simulation=F
                 db.execute("UPDATE tasks SET status=?,answer=?,verified=? WHERE job=? AND id=?",
                            ("done" if done else "uncertain" if prepared or metrics.get("native_review") or metrics.get("patch_started") else "pending", core.dump(answer) if done else None, verified, job_id, task["id"]))
                 if job["features"]["memory"]:
-                    core.reinforce(db, job, task, core.route_key(route), verified, now, seconds, metrics)
+                    core.reinforce(db, job, task, core.route_key(route), verified, now, seconds, metrics,
+                                   selected_route=route)
                 if delta is not None and verified is True and job.get("calibrate_exclusive"):
                     db.execute("INSERT OR IGNORE INTO quota_samples VALUES (?,?,?,?,?)",
                                (job["profile"], core.cohort(task, route), now, delta["hours"], f"{job_id}:{attempt}"))
                 core.emit(db, job_id, "VERIFICATION", {"task": task["id"], "verified": verified, "fault": fault}, now)
                 core.emit(db, job_id, "CHECKPOINTING", {"task": task["id"], "saved": done}, now)
+                antos_tsr.refresh_leases(db, job, now)
     unfinished = db.execute("SELECT COUNT(*) FROM tasks WHERE job=? AND status!='done'", (job_id,)).fetchone()[0]
     if not unfinished:
         status(db, job_id, "completed", now=now)
@@ -831,7 +896,12 @@ def task_from_text(args):
         if value is not None:
             job[key] = value
     group = args.group or ('implementation' if args.target or args.replace or args.patch_file else 'analysis')
-    default_role = 'sol' if group not in {'data', 'documentation', 'scout'} else ('luna' if args.complexity <= 1 else 'luna-medium')
+    economical = {'data', 'documentation', 'scout', 'analysis', 'verification'}
+    default_role = ('luna' if args.complexity <= 1 else 'luna-medium') if group in economical and args.complexity <= 2 else 'sol'
+    for policy in ("model_policy", "guidance_policy"):
+        value = getattr(args, policy, None)
+        if value is not None:
+            job[policy] = value
     route = {"provider": "codex", "role": args.role or default_role}
     attributes = {"complexity": args.complexity, "group": group}
     if args.escalation_reason:
@@ -930,6 +1000,8 @@ def cli():
     start.add_argument("--mode", choices=core.MODES, default="low")
     start.add_argument("--policy", choices=sorted(core.POLICIES))
     start.add_argument("--max-windows", type=int)
+    start.add_argument("--model-policy", choices=("family", "pinned"), default="family")
+    start.add_argument("--guidance-policy", choices=("adaptive", "legacy"), default="adaptive")
     start.add_argument("--model")
     start.add_argument("--effort")
     start.add_argument("--role", choices=core.ROLES)
@@ -970,6 +1042,8 @@ def cli():
     discovery.add_argument("--url", required=True)
     discovery.add_argument("--limit", type=int, default=20)
     commands.add_parser("stats")
+    resolve = commands.add_parser("resolve-models", help="Resolve advertised Codex roles without running inference")
+    resolve.add_argument("--role", choices=core.ROLES)
     routing = commands.add_parser("routing")
     routing.add_argument("--job")
     routing.add_argument("--session")
@@ -994,6 +1068,17 @@ def cli():
     if name in {"simulate", "benchmark"}:
         import antos_sim
         return antos_sim.simulate(load_job(args.file, args.project)) if name == "simulate" else antos_sim.benchmark()
+    if name == "resolve-models":
+        available = native_capture.model_catalog()
+        result = {}
+        for role in ([args.role] if args.role else core.ROLES):
+            try:
+                route = antos_models.resolve_route({"provider":"codex","role":role}, available)
+                result[role] = {"agent":core.ROLES[role], "model":route["_resolved_model"],
+                                "effort":route["_resolved_effort"], "basis":route["_resolution_basis"]}
+            except ValueError:
+                result[role] = {"agent":core.ROLES[role], "status":"model_family_unavailable"}
+        return {"source":"App Server model/list; no inference", "roles":result}
     if name == "startup":
         return scheduled_task(args.apply, args.remove, args.backend)
     if name == "graphify":

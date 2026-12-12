@@ -1,3 +1,10 @@
+# ANTOS 6.4.0 — candidate (unreleased)
+
+- Family-based Codex model resolution with explicit effort and version-specific evidence; fixed roles remain available.
+- Optional adaptive instruction scaffold; simpler interactive bootstrap.
+- Opt-in experimental task–space–route controller with finite scope leases, bounded verified recipes and three independently maskable edges.
+- Offline regression tests and research protocol. No claim of measured token savings, no Freehand runtime integration.
+
 # ANTOS 6.3.3
 
 - Основной каталог установки теперь `CODEX_HOME/antos`. Прежние данные, идентификаторы и поддерживаемые записи автозапуска обрабатывает отдельный модуль миграции.

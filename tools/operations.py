@@ -14,7 +14,7 @@ import tomllib
 
 import runtime
 
-from antos_models import MODELS, costly
+from antos_models import MODELS, ROLES, costly, resolve_route, selection
 
 def dispatch(db, role, prompt, root, kind="code", timeout=180, *, expected=None, selection=None):
     if (selection is None and role not in MODELS) or not prompt.strip() or len(prompt) > 50000:
@@ -262,6 +262,7 @@ def main():
     a.add_argument("--prompt-file", type=Path, required=True)
     a.add_argument("--kind", default="code")
     a.add_argument("--approve-call", action="store_true")
+    a.add_argument("--pinned", action="store_true", help="Use the fixed profile instead of resolving its GPT-6 family")
     a.add_argument("--escalation-reason")
     command.add_parser("dependencies").add_argument("root")
     command.add_parser("dashboard").add_argument("path")
@@ -277,6 +278,14 @@ def main():
         model, effort = MODELS[args.role]
         if costly({'model':model,'effort':effort}) and not (args.escalation_reason or '').strip():
             parser.error("Give a reason for the expensive model route")
+        if not args.pinned:
+            import native_capture
+            role = next(key for key, name in ROLES.items() if name == args.role)
+            try:
+                chosen = resolve_route({"provider":"codex","role":role}, native_capture.model_catalog())
+                model, effort = selection(chosen)
+            except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
+                parser.error("No verified compatible model catalog route: " + type(error).__name__)
     if args.cmd == "dependencies":
         result = dependencies(args.root)
     elif args.cmd == "quota":
@@ -288,7 +297,8 @@ def main():
     else:
         with runtime.open_db(args.db) as db:
             if args.cmd == "dispatch":
-                result = dispatch(db, args.role, args.prompt_file.read_text(encoding="utf-8-sig"), None, args.kind)
+                result = dispatch(db, args.role, args.prompt_file.read_text(encoding="utf-8-sig"), None, args.kind,
+                                  selection=(model, effort))
             else:
                 dashboard(db, args.path)
                 result = {"path": args.path}
