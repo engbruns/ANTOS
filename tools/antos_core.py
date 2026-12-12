@@ -583,6 +583,8 @@ def describe(db, job):
     }
     return {**{key: row[key] for key in ("id","status","reason","next_check","created")},
             "mode": spec["mode"], "policy": spec["policy"], "auto_resume": bool(spec.get("auto_resume")),
+            "model_policy": spec.get("model_policy", "pinned"),
+            "guidance_policy": spec.get("guidance_policy", "legacy"),
             "graph": dependencies, "groups": {t["id"]: t["group"] for t in spec["tasks"]}, "graph_revision": spec.get("graph_revision", 0),
             "project": spec["project"], "session_id": spec.get("session_id"),
             "resume_backend": "app-server" if spec.get("native_initial") else "local",
@@ -708,11 +710,19 @@ def reinforce(db, job, task, route, verified, now, seconds=None, metrics=None, *
                 and not observed.get("rerouted")):
             keys.append(antos_models.variant_key(selected_route))
     for route_id in keys:
+        route_reward = reward
+        # Prefer observed exclusive account consumption over token-count proxies
+        # for version-level learning when the scheduler has measured it.
+        exclusive = (metrics or {}).get("exclusive_account_delta_pp") or {}
+        hours = exclusive.get("hours")
+        if (route_id.startswith("codex:version:") and verified and
+                type(hours) in (int, float) and math.isfinite(hours) and hours >= 0):
+            route_reward = max(0., timely - min(.3, hours / 25) - cash_penalty)
         key = hashlib.sha256(dump([job["id"],task["id"],route_id]).encode()).hexdigest()
         for dimension in (task["group"], task["group"] + ":" + "+".join(task["skills"])) if task.get("skills") else (task["group"],):
             evidence = hashlib.sha256((key + dimension).encode()).hexdigest()
             db.execute("INSERT OR IGNORE INTO outcomes VALUES (?,?,?,?,?,?)",
-                       (job["profile"],route_id,dimension,evidence,now,reward))
+                       (job["profile"],route_id,dimension,evidence,now,route_reward))
 
 def cohort(task, route):
     prompt_length = len(task.get("prompt", ""))

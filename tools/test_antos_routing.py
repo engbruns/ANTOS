@@ -85,3 +85,23 @@ class RoutingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Runtime model resolution'):
             core.validate_job({'id':'sample','tasks':[{'id':'a','expected':'OK',
                 'routes':[{'provider':'codex','role':'luna','_resolved_model':'gpt-6.2-astra','_resolved_effort':'high'}]}]})
+
+
+    def test_version_evidence_uses_exclusive_quota_when_available(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder, core.database(Path(folder) / "routes.sqlite3") as db:
+            task = {"id":"stage","group":"analysis","complexity":1}
+            route = {"provider":"codex","role":"sol"}
+            for index, (model, cost) in enumerate((("gpt-6-sol", 20), ("gpt-6.1-sol", .1))):
+                selected = antos_models.resolve_route(route, {model:{"medium"}})
+                job = {"id":"job-"+str(index),"profile":"test"}
+                core.reinforce(db,job,task,"codex:sol",True,1000,1,
+                               {"actual_model":model,"actual_effort":"medium",
+                                "exclusive_account_delta_pp":{"hours":cost},
+                                "usage":{"input_tokens":100,"output_tokens":20}},
+                               selected_route=selected)
+            rows = {r["route"]:r["reward"] for r in db.execute(
+                "SELECT route,reward FROM outcomes WHERE route LIKE 'codex:version:%'")}
+            self.assertGreater(rows["codex:version:sol:gpt-6.1-sol:medium"],
+                               rows["codex:version:sol:gpt-6-sol:medium"])
+            self.assertEqual(len(rows),2)

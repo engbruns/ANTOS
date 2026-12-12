@@ -58,7 +58,7 @@ def validate(job, relative, identifier):
             paths = [*task["writes"], *([task["file"]] if "file" in task else [])]
             if paths:
                 common = posixpath.commonpath([str(PurePosixPath(p).parent) for p in paths])
-                if common != ".":
+                if common not in ("", "."):
                     task["tsr_space"] = relative(common)
         if task.get("tsr_space") and task.get("adaptive_split"):
             raise ValueError("Use explicit stable stages for a TSR-scoped task")

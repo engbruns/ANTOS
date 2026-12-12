@@ -51,6 +51,13 @@ class TSRTests(unittest.TestCase):
             self.spec("bad", tasks=[{"id":"a","input":[1,2],"expected":3,"routes":[SUM]}])
         inferred = self.spec("inferred", tasks=[{"id":"a","file":"src/metrics.py","expected":3,"routes":[SUM]}])
         self.assertEqual(inferred["tasks"][0]["tsr_space"], "src")
+        mixed = self.spec("mixed", tasks=[
+            {"id":"a","file":"src/metrics.py","expected":3,"routes":[SUM]},
+            {"id":"b","file":"main.py","expected":3,"routes":[SUM]},
+            {"id":"c","writes":["src/a.py","lib/b.py"],"expected":3,"routes":[SUM]}])
+        self.assertEqual(mixed["tasks"][0]["tsr_space"], "src")
+        self.assertNotIn("tsr_space",mixed["tasks"][1])
+        self.assertNotIn("tsr_space",mixed["tasks"][2])
 
     def test_task_state_releases_duty_before_job_completion(self):
         with core.database(self.db) as db:

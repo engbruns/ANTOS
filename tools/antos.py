@@ -586,6 +586,9 @@ def tick(db, job_id, *, get_quota=None, executor=execute, now=None, simulation=F
                     "estimate_week_pp": route.get("estimate_week_pp"), "estimate_source": estimate_source}
             if route["provider"] == "codex":
                 base.update(antos_models.choice(task, route))
+            if route["provider"] == "codex" or route["provider"] in core.LOCAL:
+                base["guidance_level"] = (antos_models.guidance_level(route)
+                                          if job.get("guidance_policy") == "adaptive" else "legacy")
             if route.get("native"):
                 checkpoint = stage_checkpoint(job, attempts, "native") | {"marker": "ANTOS stage " + uuid.uuid4().hex}
                 base["native_before"] = checkpoint
